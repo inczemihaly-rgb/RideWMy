@@ -92,6 +92,27 @@
             background-color: #E5E7EB;
         }
 
+        .password-wrapper {
+            position: relative;
+        }
+
+        .password-toggle-btn {
+            position: absolute;
+            right: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: none;
+            border: none;
+            color: #6B7280;
+            padding: 4px 6px;
+            cursor: pointer;
+            line-height: 1;
+        }
+
+        .password-toggle-btn:hover {
+            color: #1F2937;
+        }
+
         .btn-purple {
             background-color: var(--primary-purple);
             color: white;
@@ -130,6 +151,48 @@
             color: var(--primary-hover);
             text-decoration: underline;
         }
+
+        .modal-content-custom {
+            border-radius: 20px;
+            border: none;
+            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.12);
+        }
+
+        .question-badge-box {
+            background-color: #F5F3FF;
+            border: 1px solid #DDD6FE;
+            border-radius: 12px;
+            padding: 12px 14px;
+            color: #3730A3;
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+
+        .pw-rules-box {
+            background-color: #F9FAFB;
+            border: 1px solid #E5E7EB;
+            border-radius: 12px;
+            padding: 9px 12px;
+            margin-top: 8px;
+        }
+
+        .pw-rule {
+            font-size: 0.76rem;
+            color: #6B7280;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 2px;
+        }
+
+        .pw-rule:last-child {
+            margin-bottom: 0;
+        }
+
+        .pw-rule.valid {
+            color: #10B981;
+            font-weight: 500;
+        }
     </style>
 </head>
 <body>
@@ -150,7 +213,7 @@
                         <span class="fw-semibold small text-dark">{{ session.get('user_name') }}</span>
                     </div>
                     <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 mt-2">
-                        <li><a class="dropdown-item" href="#"><i class="bi bi-person me-2"></i>Profilom</a></li>
+                        <li><a class="dropdown-item" href="/profile"><i class="bi bi-person me-2"></i>Profilom</a></li>
                         <li><a class="dropdown-item text-danger" href="/logout"><i class="bi bi-box-arrow-right me-2"></i>Kijelentkezés</a></li>
                     </ul>
                 </div>
@@ -189,16 +252,23 @@
                 
                 <div class="mb-3">
                     <label class="form-label small fw-semibold text-secondary mb-1">E-mail cím</label>
-                    <input type="email" name="email" class="form-control form-control-custom" placeholder="példa@ridewmy.hu" required autocomplete="email">
+                    <input type="email" id="loginEmailInput" name="email" class="form-control form-control-custom" placeholder="példa@ridewmy.hu" required autocomplete="email">
                 </div>
 
                 <div class="mb-2">
                     <label class="form-label small fw-semibold text-secondary mb-1">Jelszó</label>
-                    <input type="password" name="password" class="form-control form-control-custom" placeholder="••••••••" required autocomplete="current-password">
+                    <div class="password-wrapper">
+                        <input type="password" id="loginPasswordInput" name="password" class="form-control form-control-custom pe-5" placeholder="••••••••" required autocomplete="current-password">
+                        <button type="button" class="password-toggle-btn" id="toggleLoginPassword" aria-label="Jelszó megjelenítése">
+                            <i class="bi bi-eye"></i>
+                        </button>
+                    </div>
                 </div>
 
                 <div class="text-end mb-4">
-                    <a href="#" class="link-forgot">Elfelejtetted a jelszót?</a>
+                    <a href="#" class="link-forgot" data-bs-toggle="modal" data-bs-target="#forgotPasswordModal" id="openForgotModalBtn">
+                        Elfelejtetted a jelszót?
+                    </a>
                 </div>
 
                 <button type="submit" class="btn btn-purple w-100 mb-3">
@@ -209,6 +279,246 @@
         </div>
     </div>
 
+    <!-- Elfelejtett jelszó Modal -->
+    <div class="modal fade" id="forgotPasswordModal" tabindex="-1" aria-labelledby="forgotPasswordModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content modal-content-custom p-3">
+                <div class="modal-header border-0 pb-1">
+                    <div>
+                        <h5 class="modal-title fw-bold text-dark" id="forgotPasswordModalLabel">Jelszó visszaállítása</h5>
+                        <p class="text-muted small mb-0" id="resetStepSubtitle">1. lépés: Add meg a regisztrált e-mail címedet</p>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Bezárás"></button>
+                </div>
+
+                <div class="modal-body pt-3">
+                    <div id="resetAlertBox" class="alert d-none small mb-3" role="alert"></div>
+
+                    <!-- 1. LÉPÉS: E-mail megadása -->
+                    <form id="forgotStep1Form">
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold text-secondary mb-1">E-mail cím</label>
+                            <input type="email" id="resetEmailInput" class="form-control form-control-custom" placeholder="példa@ridewmy.hu" required>
+                        </div>
+                        <button type="submit" class="btn btn-purple w-100" id="step1SubmitBtn">
+                            Tovább a biztonsági kérdéshez
+                        </button>
+                    </form>
+
+                    <!-- 2. LÉPÉS: Biztonsági kérdés megválaszolása + Új jelszó -->
+                    <form id="forgotStep2Form" class="d-none">
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold text-secondary mb-1">A biztonsági kérdésed</label>
+                            <div class="question-badge-box" id="displaySecurityQuestion"></div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold text-secondary mb-1">Biztonsági válasz</label>
+                            <input type="text" id="resetAnswerInput" class="form-control form-control-custom" placeholder="Írd be a regisztrációkor megadott választ" required autocomplete="off">
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold text-secondary mb-1">Új jelszó</label>
+                            <div class="password-wrapper">
+                                <input type="password" id="resetNewPassword" class="form-control form-control-custom pe-5" placeholder="••••••••" required autocomplete="new-password">
+                                <button type="button" class="password-toggle-btn" id="toggleResetNewPw">
+                                    <i class="bi bi-eye"></i>
+                                </button>
+                            </div>
+                            <div class="pw-rules-box">
+                                <div class="pw-rule" id="m-rule-length"><i class="bi bi-circle"></i> Legalább 8 karakter</div>
+                                <div class="pw-rule" id="m-rule-upper"><i class="bi bi-circle"></i> Legalább 1 nagybetű (A–Z)</div>
+                                <div class="pw-rule" id="m-rule-lower"><i class="bi bi-circle"></i> Legalább 1 kisbetű (a–z)</div>
+                                <div class="pw-rule" id="m-rule-digit"><i class="bi bi-circle"></i> Legalább 1 szám (0–9)</div>
+                                <div class="pw-rule" id="m-rule-special"><i class="bi bi-circle"></i> Legalább 1 speciális karakter (!@#$%._-)</div>
+                            </div>
+                        </div>
+
+                        <div class="mb-4">
+                            <label class="form-label small fw-semibold text-secondary mb-1">Új jelszó megerősítése</label>
+                            <div class="password-wrapper">
+                                <input type="password" id="resetConfirmPassword" class="form-control form-control-custom pe-5" placeholder="••••••••" required autocomplete="new-password">
+                                <button type="button" class="password-toggle-btn" id="toggleResetConfirmPw">
+                                    <i class="bi bi-eye"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-light rounded-3 px-3 fw-semibold" id="backToStep1Btn">Vissza</button>
+                            <button type="submit" class="btn btn-purple flex-grow-1" id="step2SubmitBtn">Jelszó frissítése</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/js/bootstrap.bundle.min.js"></script>
+    <script>
+        function bindPasswordToggle(btnId, inputId) {
+            const btn = document.getElementById(btnId);
+            const inp = document.getElementById(inputId);
+            if (btn && inp) {
+                btn.addEventListener('click', function () {
+                    const isPwd = inp.type === 'password';
+                    inp.type = isPwd ? 'text' : 'password';
+                    this.innerHTML = isPwd ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
+                });
+            }
+        }
+
+        bindPasswordToggle('toggleLoginPassword', 'loginPasswordInput');
+        bindPasswordToggle('toggleResetNewPw', 'resetNewPassword');
+        bindPasswordToggle('toggleResetConfirmPw', 'resetConfirmPassword');
+
+        const resetAlertBox = document.getElementById('resetAlertBox');
+        const step1Form = document.getElementById('forgotStep1Form');
+        const step2Form = document.getElementById('forgotStep2Form');
+        const resetStepSubtitle = document.getElementById('resetStepSubtitle');
+        const resetEmailInput = document.getElementById('resetEmailInput');
+        const loginEmailInput = document.getElementById('loginEmailInput');
+
+        function showResetAlert(type, text) {
+            resetAlertBox.className = `alert alert-${type} small mb-3`;
+            resetAlertBox.textContent = text;
+            resetAlertBox.classList.remove('d-none');
+        }
+
+        function hideResetAlert() {
+            resetAlertBox.classList.add('d-none');
+        }
+
+        document.getElementById('openForgotModalBtn').addEventListener('click', function () {
+            hideResetAlert();
+            step1Form.classList.remove('d-none');
+            step2Form.classList.add('d-none');
+            resetStepSubtitle.textContent = '1. lépés: Add meg a regisztrált e-mail címedet';
+            if (loginEmailInput && loginEmailInput.value.trim()) {
+                resetEmailInput.value = loginEmailInput.value.trim();
+            }
+        });
+
+        document.getElementById('backToStep1Btn').addEventListener('click', function () {
+            hideResetAlert();
+            step2Form.classList.add('d-none');
+            step1Form.classList.remove('d-none');
+            resetStepSubtitle.textContent = '1. lépés: Add meg a regisztrált e-mail címedet';
+        });
+
+        // 1. Lépés: Biztonsági kérdés lekérése
+        step1Form.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            hideResetAlert();
+            const email = resetEmailInput.value.trim();
+            const btn = document.getElementById('step1SubmitBtn');
+            btn.disabled = true;
+
+            try {
+                const res = await fetch('/forgot-password/question', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email })
+                });
+                const data = await res.json();
+                if (!res.ok || data.status !== 'ok') {
+                    showResetAlert('danger', data.message || 'Nem sikerült lekérni a fiókot.');
+                } else {
+                    document.getElementById('displaySecurityQuestion').textContent = data.security_question;
+                    document.getElementById('resetAnswerInput').value = '';
+                    document.getElementById('resetNewPassword').value = '';
+                    document.getElementById('resetConfirmPassword').value = '';
+                    checkModalPasswordRules('');
+                    step1Form.classList.add('d-none');
+                    step2Form.classList.remove('d-none');
+                    resetStepSubtitle.textContent = '2. lépés: Válaszolj a biztonsági kérdésre és adj meg új jelszót';
+                }
+            } catch (err) {
+                showResetAlert('danger', 'Hálózati hiba történt. Próbáld újra!');
+            } finally {
+                btn.disabled = false;
+            }
+        });
+
+        // Élő jelszóellenőrzés a modalban
+        const modalRules = {
+            length:  { el: document.getElementById('m-rule-length'),  test: (v) => v.length >= 8 },
+            upper:   { el: document.getElementById('m-rule-upper'),   test: (v) => /[A-ZÁÉÍÓÖŐÚÜŰ]/.test(v) },
+            lower:   { el: document.getElementById('m-rule-lower'),   test: (v) => /[a-záéíóöőúüű]/.test(v) },
+            digit:   { el: document.getElementById('m-rule-digit'),   test: (v) => /[0-9]/.test(v) },
+            special: { el: document.getElementById('m-rule-special'), test: (v) => /[^A-Za-z0-9ÁÉÍÓÖŐÚÜŰáéíóöőúüű]/.test(v) }
+        };
+
+        function checkModalPasswordRules(val) {
+            let okAll = true;
+            Object.values(modalRules).forEach((r) => {
+                const ok = r.test(val);
+                if (!ok) okAll = false;
+                r.el.classList.toggle('valid', ok);
+                r.el.querySelector('i').className = ok ? 'bi bi-check-circle-fill' : 'bi bi-circle';
+            });
+            return okAll;
+        }
+
+        const resetNewPassword = document.getElementById('resetNewPassword');
+        resetNewPassword.addEventListener('input', function () {
+            checkModalPasswordRules(this.value);
+        });
+
+        // 2. Lépés: Válasz ellenőrzése és új jelszó mentése
+        step2Form.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            hideResetAlert();
+
+            const email = resetEmailInput.value.trim();
+            const security_answer = document.getElementById('resetAnswerInput').value;
+            const new_password = resetNewPassword.value;
+            const confirm_password = document.getElementById('resetConfirmPassword').value;
+
+            if (!checkModalPasswordRules(new_password)) {
+                showResetAlert('danger', 'Az új jelszó nem felel meg minden biztonsági követelménynek!');
+                return;
+            }
+            if (new_password !== confirm_password) {
+                showResetAlert('danger', 'A két megadott jelszó nem egyezik!');
+                return;
+            }
+
+            const btn = document.getElementById('step2SubmitBtn');
+            btn.disabled = true;
+
+            try {
+                const res = await fetch('/forgot-password/reset', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        email,
+                        security_answer,
+                        new_password,
+                        confirm_password
+                    })
+                });
+                const data = await res.json();
+                if (!res.ok || data.status !== 'ok') {
+                    showResetAlert('danger', data.message || 'Sikertelen jelszó-visszaállítás.');
+                } else {
+                    showResetAlert('success', data.message);
+                    if (loginEmailInput) {
+                        loginEmailInput.value = data.email || email;
+                    }
+                    setTimeout(() => {
+                        const modalEl = document.getElementById('forgotPasswordModal');
+                        const modalInstance = bootstrap.Modal.getInstance(modalEl);
+                        if (modalInstance) modalInstance.hide();
+                        document.getElementById('loginPasswordInput').focus();
+                    }, 1500);
+                }
+            } catch (err) {
+                showResetAlert('danger', 'Hálózati hiba történt. Próbáld újra!');
+            } finally {
+                btn.disabled = false;
+            }
+        });
+    </script>
 </body>
 </html>

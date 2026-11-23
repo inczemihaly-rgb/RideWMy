@@ -11,22 +11,40 @@ class User(db.Model):
     email = db.Column(db.String(100), unique=True)
     phone = db.Column(db.String(20), nullable=True)
     password_hash = db.Column(db.String(255))
+    security_question = db.Column(db.String(150), nullable=True)
+    security_answer_hash = db.Column(db.String(255), nullable=True)
     
     cars = db.relationship('Car', backref='owner', cascade='all, delete-orphan')
     trips = db.relationship('Trip', backref='driver', cascade='all, delete-orphan')
     bookings = db.relationship('Booking', backref='passenger', cascade='all, delete-orphan')
+    notifications = db.relationship('Notification', backref='user', cascade='all, delete-orphan')
     
-    def __init__(self, full_name, email, password_hash, phone=None):
+    def __init__(self, full_name, email, password_hash, phone=None, security_question=None, security_answer=None):
         self.full_name = full_name
         self.email = email
         self.phone = phone
-        self.set_password(password_hash) 
+        self.set_password(password_hash)
+        self.security_question = security_question
+        self.set_security_answer(security_answer)
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
 
     def check_password(self, password):
         return check_password_hash(self.password_hash, password)
+
+    def set_security_answer(self, answer):
+        if answer and answer.strip():
+            normalized = " ".join(answer.strip().lower().split())
+            self.security_answer_hash = generate_password_hash(normalized)
+        else:
+            self.security_answer_hash = None
+
+    def check_security_answer(self, answer):
+        if not self.security_answer_hash or not answer:
+            return False
+        normalized = " ".join(answer.strip().lower().split())
+        return check_password_hash(self.security_answer_hash, normalized)
 
 
 class Car(db.Model):
@@ -60,6 +78,15 @@ class Trip(db.Model):
     available_seats = db.Column(db.Integer)
     estimated_arival_time = db.Column(db.DateTime)
     
+    # Utazási feltételek
+    smoking_allowed = db.Column(db.Boolean, default=False)
+    luggage_size = db.Column(db.String(20), default='small')
+    pets_allowed = db.Column(db.Boolean, default=False)
+
+    # Befejezés állapota
+    is_completed = db.Column(db.Boolean, default=False)
+    completion_notified = db.Column(db.Boolean, default=False)
+    
     bookings = db.relationship('Booking', backref='trip', cascade='all, delete-orphan')
 
 
@@ -87,4 +114,19 @@ class Review(db.Model):
     reviewer_id = db.Column(db.Integer, db.ForeignKey('users.user_id', ondelete='CASCADE'))
     rating = db.Column(db.Integer)
     comment = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, server_default=db.func.current_timestamp())
+
+
+class Notification(db.Model):
+    __tablename__ = 'notifications'
+
+    notification_id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.user_id', ondelete='CASCADE'))
+    booking_id = db.Column(db.Integer, nullable=True)
+    trip_id = db.Column(db.Integer, nullable=True)
+    title = db.Column(db.String(100))
+    message = db.Column(db.String(255))
+    link = db.Column(db.String(255), default='/profile')
+    icon = db.Column(db.String(50), default='bi-bell-fill')
+    is_read = db.Column(db.Boolean, default=False)
     created_at = db.Column(db.DateTime, server_default=db.func.current_timestamp())
