@@ -1,0 +1,197 @@
+<!-- ÉRTESÍTÉSEK KIS FELUGRÓ ABLAK (POPUP) -->
+<div class="modal fade" id="notificationsModal" tabindex="-1" aria-labelledby="notificationsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 470px;">
+        <div class="modal-content border-0 rounded-4 shadow-lg p-2">
+            <div class="modal-header border-0 pb-1">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="d-inline-flex align-items-center justify-content-center rounded-circle" style="width: 36px; height: 36px; background-color: #FEF3C7; color: #D97706;">
+                        <i class="bi bi-bell-fill fs-5"></i>
+                    </span>
+                    <div>
+                        <h6 class="font-bagel fw-bold m-0 text-dark fs-5" id="notificationsModalLabel">Értesítéseid</h6>
+                        <div class="text-muted" id="notif-modal-subtitle" style="font-size: 0.76rem;">
+                            {{ unread_notifications_count }} olvasatlan értesítés
+                        </div>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Bezárás"></button>
+            </div>
+
+            <div class="modal-body" style="max-height: 360px; overflow-y: auto;">
+                {% if unread_notifications %}
+                    <div class="d-flex flex-column gap-2" id="notif-items-container">
+                        {% for notif in unread_notifications %}
+                        <div id="notif-card-{{ notif.id }}" onclick="markSingleNotifRead('{{ notif.id }}')" class="p-3 rounded-3 border bg-light-subtle" style="cursor: pointer; transition: all 0.15s; border-left: 4px solid #635BFF !important;">
+                            <div class="d-flex align-items-start gap-2">
+                                <div class="mt-1" style="color: #635BFF;">
+                                    <i class="bi {{ notif.icon }} fs-5"></i>
+                                </div>
+                                <div class="flex-grow-1">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="fw-bold text-dark small">{{ notif.title }}</span>
+                                        <span class="text-muted" style="font-size: 0.72rem;">{{ notif.time_str }}</span>
+                                    </div>
+                                    <div class="text-secondary" style="font-size: 0.82rem; line-height: 1.4;">
+                                        {{ notif.message }}
+                                    </div>
+
+                                    {% if notif.booking_pending and notif.booking_id %}
+                                    <div id="notif-actions-{{ notif.booking_id }}" class="d-flex gap-2 mt-2 pt-2 border-top" onclick="event.stopPropagation();">
+                                        <button type="button" onclick="handleNotifBookingAction({{ notif.booking_id }}, 'accept', '{{ notif.id }}')" class="btn btn-sm px-3 py-1 fw-semibold text-white rounded-3" style="background-color: #635BFF; font-size: 0.78rem;">
+                                            <i class="bi bi-check-lg me-1"></i>Elfogadás
+                                        </button>
+                                        <button type="button" onclick="handleNotifBookingAction({{ notif.booking_id }}, 'reject', '{{ notif.id }}')" class="btn btn-sm btn-outline-danger px-3 py-1 fw-semibold rounded-3" style="font-size: 0.78rem;">
+                                            <i class="bi bi-x-lg me-1"></i>Elutasítás
+                                        </button>
+                                    </div>
+                                    {% elif notif.trip_can_complete and notif.trip_id %}
+                                    <div id="notif-complete-actions-{{ notif.trip_id }}" class="d-flex gap-2 mt-2 pt-2 border-top" onclick="event.stopPropagation();">
+                                        <button type="button" onclick="handleNotifCompleteTrip({{ notif.trip_id }}, '{{ notif.id }}')" class="btn btn-sm px-3 py-1 fw-semibold text-white rounded-3" style="background-color: #16A34A; font-size: 0.78rem;">
+                                            <i class="bi bi-check-circle me-1"></i>Igen, végeztem
+                                        </button>
+                                        <a href="{{ notif.link }}" class="btn btn-sm btn-light border px-3 py-1 fw-semibold rounded-3 text-decoration-none text-dark" style="font-size: 0.78rem;">
+                                            Megnyitás
+                                        </a>
+                                    </div>
+                                    {% elif notif.is_review_prompt %}
+                                    <div class="d-flex gap-2 mt-2 pt-2 border-top" onclick="event.stopPropagation();">
+                                        <a href="{{ notif.link }}" onclick="markSingleNotifRead('{{ notif.id }}')" class="btn btn-sm px-3 py-1 fw-semibold text-white rounded-3 text-decoration-none" style="background-color: #635BFF; font-size: 0.78rem;">
+                                            <i class="bi bi-star-fill me-1"></i>Értékelés írása
+                                        </a>
+                                    </div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="text-center text-muted py-4 small">
+                        Jelenleg nincs új értesítésed.
+                    </div>
+                {% endif %}
+            </div>
+
+            <div class="modal-footer border-0 pt-1 d-flex justify-content-between">
+                <button type="button" class="btn btn-light rounded-3 fw-semibold btn-sm px-3 py-2" data-bs-dismiss="modal">
+                    Bezárás
+                </button>
+                {% if unread_notifications %}
+                <button type="button" onclick="markAllNotificationsRead()" class="btn btn-sm px-3 py-2 fw-semibold text-white rounded-3" style="background-color: #635BFF;">
+                    <i class="bi bi-check2-all me-1"></i> Összes olvasottnak jelölése
+                </button>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function updateNavbarNotifCount(delta) {
+        const countEl = document.getElementById('nav-notif-count');
+        const btnEl = document.getElementById('nav-notif-btn');
+        const subEl = document.getElementById('notif-modal-subtitle');
+        if (!countEl || !btnEl) return;
+
+        let current = parseInt(countEl.innerText || '0', 10);
+        let next = Math.max(0, current + delta);
+        countEl.innerText = next;
+        if (subEl) subEl.innerText = `${next} olvasatlan értesítés`;
+        if (next === 0) {
+            btnEl.classList.add('d-none');
+        }
+    }
+
+    function markSingleNotifRead(notifId) {
+        const card = document.getElementById('notif-card-' + notifId);
+        if (!card || card.dataset.read === '1') return;
+
+        card.dataset.read = '1';
+        card.style.opacity = '0.68';
+        card.style.borderLeftColor = '#D1D5DB';
+
+        fetch('/notifications/read/' + encodeURIComponent(notifId), { method: 'POST' })
+            .then(() => updateNavbarNotifCount(-1))
+            .catch(() => {});
+    }
+
+    function handleNotifBookingAction(bookingId, action, notifId) {
+        const actionsBox = document.getElementById('notif-actions-' + bookingId);
+        if (actionsBox) {
+            actionsBox.innerHTML = '<span class="text-muted small">Feldolgozás...</span>';
+        }
+
+        fetch(`/booking/${bookingId}/${action}`, {
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === 'ok' && actionsBox) {
+                if (action === 'accept') {
+                    actionsBox.innerHTML = '<span class="badge rounded-pill" style="background-color:#DCFCE7; color:#16A34A;">Elfogadva ✓</span>';
+                } else {
+                    actionsBox.innerHTML = '<span class="badge rounded-pill" style="background-color:#FEE2E2; color:#DC2626;">Elutasítva ✕</span>';
+                }
+                const card = document.getElementById('notif-card-' + notifId);
+                if (card && card.dataset.read !== '1') {
+                    card.dataset.read = '1';
+                    updateNavbarNotifCount(-1);
+                }
+            }
+        })
+        .catch(() => {
+            if (actionsBox) actionsBox.innerHTML = '<span class="text-danger small">Hiba történt.</span>';
+        });
+    }
+
+    function handleNotifCompleteTrip(tripId, notifId) {
+        const actionsBox = document.getElementById('notif-complete-actions-' + tripId);
+        if (actionsBox) {
+            actionsBox.innerHTML = '<span class="text-muted small">Mentés...</span>';
+        }
+
+        fetch(`/trip/${tripId}/complete`, {
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === 'ok' && actionsBox) {
+                actionsBox.innerHTML = '<span class="badge rounded-pill" style="background-color:#DCFCE7; color:#16A34A;">Befejezve ✓ (Utasok értesítve)</span>';
+                const card = document.getElementById('notif-card-' + notifId);
+                if (card && card.dataset.read !== '1') {
+                    card.dataset.read = '1';
+                    updateNavbarNotifCount(-1);
+                }
+            } else if (actionsBox) {
+                actionsBox.innerHTML = `<span class="text-danger small">${data.message || 'Hiba történt.'}</span>`;
+            }
+        })
+        .catch(() => {
+            if (actionsBox) actionsBox.innerHTML = '<span class="text-danger small">Hiba történt.</span>';
+        });
+    }
+
+    function markAllNotificationsRead() {
+        fetch('/notifications/read', { method: 'POST' })
+            .then(() => {
+                const badgeBtn = document.getElementById('nav-notif-btn');
+                if (badgeBtn) badgeBtn.classList.add('d-none');
+                const modalEl = document.getElementById('notificationsModal');
+                const modalInstance = bootstrap.Modal.getInstance(modalEl);
+                if (modalInstance) modalInstance.hide();
+            })
+            .catch(() => {});
+    }
+
+    {% if show_notification_popup %}
+    document.addEventListener('DOMContentLoaded', function() {
+        const modalEl = document.getElementById('notificationsModal');
+        if (modalEl && typeof bootstrap !== 'undefined') {
+            const notifModal = new bootstrap.Modal(modalEl);
+            notifModal.show();
+        }
+    });
+    {% endif %}
+</script>

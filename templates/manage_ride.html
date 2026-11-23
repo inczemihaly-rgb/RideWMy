@@ -80,6 +80,12 @@
             box-shadow: none;
         }
 
+        .form-control-custom:disabled, .form-select-custom:disabled {
+            background-color: #E5E7EB;
+            color: #6B7280;
+            cursor: not-allowed;
+        }
+
         .input-icon-wrapper {
             position: relative;
         }
@@ -125,6 +131,22 @@
 
         .btn-purple:hover {
             background-color: var(--primary-hover);
+            color: white;
+        }
+
+        .btn-complete-ride {
+            background-color: #16A34A;
+            color: white;
+            border-radius: 12px;
+            font-weight: 600;
+            border: none;
+            padding: 12px 20px;
+            font-size: 0.92rem;
+            transition: all 0.2s;
+        }
+
+        .btn-complete-ride:hover {
+            background-color: #15803D;
             color: white;
         }
 
@@ -211,36 +233,11 @@
             border-radius: 8px;
         }
 
-        .autocomplete-results {
-            position: absolute;
-            top: 100%;
-            left: 0;
-            right: 0;
-            background: #ffffff;
+        .conditions-box {
+            background-color: #F9FAFB;
             border: 1px solid #E5E7EB;
-            border-radius: 12px;
-            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.12);
-            z-index: 9999;
-            max-height: 210px;
-            overflow-y: auto;
-            display: none;
-            padding: 6px 0;
-            margin-top: 4px;
-        }
-
-        .autocomplete-item {
-            padding: 8px 14px;
-            font-size: 0.88rem;
-            cursor: pointer;
-            color: #374151;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-        }
-
-        .autocomplete-item:hover {
-            background-color: #F3F4F6;
-            color: var(--primary-purple);
+            border-radius: 14px;
+            padding: 14px;
         }
     </style>
 </head>
@@ -257,11 +254,11 @@
 
                 {% if user %}
                 <div class="d-flex align-items-center gap-2">
-                    {% if pending_requests_count and pending_requests_count > 0 %}
-                    <a href="/profile#pending-requests" class="btn btn-sm rounded-pill px-3 py-1 fw-semibold text-decoration-none d-inline-flex align-items-center gap-1" style="background-color: #FEF3C7; color: #B45309; border: 1px solid #FDE68A;" title="Új jelentkezők várnak jóváhagyásra">
+                    {% if unread_notifications_count and unread_notifications_count > 0 %}
+                    <button type="button" id="nav-notif-btn" data-bs-toggle="modal" data-bs-target="#notificationsModal" class="btn btn-sm rounded-pill px-3 py-1 fw-semibold d-inline-flex align-items-center gap-1" style="background-color: #FEF3C7; color: #B45309; border: 1px solid #FDE68A;" title="Értesítések megnyitása kis ablakban">
                         <i class="bi bi-bell-fill"></i>
-                        <span>{{ pending_requests_count }} jelentkező</span>
-                    </a>
+                        <span><span id="nav-notif-count">{{ unread_notifications_count }}</span> értesítés</span>
+                    </button>
                     {% endif %}
                     <div class="dropdown">
                         <div class="user-pill" data-bs-toggle="dropdown" aria-expanded="false">
@@ -309,11 +306,25 @@
         </div>
 
         <!-- Oldal cím -->
-        <div class="mb-4">
-            <h1 class="font-bagel display-6 fw-bold text-dark mb-1">
-                Utazás kezelése: {{ trip.start_city }} &rarr; {{ trip.destination_city }}
-            </h1>
-            <p class="text-muted small m-0">Módosítsd az utazás adatait, és kezeld az utasok jelentkezéseit.</p>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+            <div>
+                <h1 class="font-bagel display-6 fw-bold text-dark mb-1">
+                    Utazás kezelése: {{ trip.start_city }} &rarr; {{ trip.destination_city }}
+                </h1>
+                <p class="text-muted small m-0">Módosítsd az utazás adatait, és kezeld az utasok jelentkezéseit.</p>
+            </div>
+
+            {% if trip.is_completed %}
+                <span class="badge rounded-pill px-3 py-2 fs-6" style="background-color: #DCFCE7; color: #16A34A;">
+                    <i class="bi bi-check-circle-fill me-1"></i> Teljesített utazás
+                </span>
+            {% elif can_complete_trip %}
+                <form action="/trip/{{ trip.trip_id }}/complete" method="POST" class="m-0">
+                    <button type="submit" class="btn btn-complete-ride">
+                        <i class="bi bi-check2-circle me-1"></i> Út befejezése
+                    </button>
+                </form>
+            {% endif %}
         </div>
 
         <div class="row g-4 align-items-start">
@@ -325,21 +336,20 @@
                     <p class="text-muted small mb-4">Az aktuális hirdetésed adatai.</p>
 
                     <form action="/manage-ride/{{ trip.trip_id }}" method="POST">
-                        <input type="hidden" id="from-lat" name="from_lat" value="{{ trip.start_latitude or '' }}">
-                        <input type="hidden" id="from-lng" name="from_lng" value="{{ trip.start_longitude or '' }}">
-                        <input type="hidden" id="to-lat" name="to_lat" value="{{ trip.destination_latitude or '' }}">
-                        <input type="hidden" id="to-lng" name="to_lng" value="{{ trip.destination_longitude or '' }}">
-
-                        <div class="mb-3 position-relative">
+                        <div class="mb-3">
                             <label class="form-label small fw-semibold text-secondary">Indulási helyszín</label>
-                            <input type="text" id="from-input" name="start_city" class="form-control form-control-custom" value="{{ trip.start_city }}" autocomplete="off" required>
-                            <div id="from-results" class="autocomplete-results"></div>
+                            <div class="input-icon-wrapper">
+                                <i class="bi bi-geo-alt left-icon"></i>
+                                <input type="text" id="from-input" class="form-control form-control-custom" value="{{ trip.start_city }}" disabled>
+                            </div>
                         </div>
 
-                        <div class="mb-3 position-relative">
+                        <div class="mb-3">
                             <label class="form-label small fw-semibold text-secondary">Érkezési helyszín</label>
-                            <input type="text" id="to-input" name="destination_city" class="form-control form-control-custom" value="{{ trip.destination_city }}" autocomplete="off" required>
-                            <div id="to-results" class="autocomplete-results"></div>
+                            <div class="input-icon-wrapper">
+                                <i class="bi bi-geo-alt left-icon"></i>
+                                <input type="text" id="to-input" class="form-control form-control-custom" value="{{ trip.destination_city }}" disabled>
+                            </div>
                         </div>
 
                         <!-- Útvonal térkép előnézet -->
@@ -356,36 +366,107 @@
                         <div class="mb-3">
                             <label class="form-label small fw-semibold text-secondary">Dátum és idő</label>
                             <div class="input-icon-wrapper">
-                                <i class="bi bi-calendar4 left-icon"></i>
-                                <input type="text" id="manage-datetime" name="datetime" class="form-control form-control-custom" value="{{ datetime_value }}" required readonly>
+                                {% if can_edit_datetime %}
+                                    <i class="bi bi-calendar4 left-icon"></i>
+                                    <input type="text" id="manage-datetime" name="datetime" class="form-control form-control-custom" value="{{ datetime_value }}" required readonly>
+                                {% else %}
+                                    <i class="bi bi-calendar4 left-icon text-secondary"></i>
+                                    <input type="text" class="form-control form-control-custom" value="{{ datetime_value }}" disabled>
+                                {% endif %}
                             </div>
+                            {% if trip.is_completed %}
+                                <div class="form-text text-muted mt-1" style="font-size: 0.75rem;">
+                                    <i class="bi bi-check-circle me-1"></i>Ez az utazás már teljesítve lett.
+                                </div>
+                            {% elif not can_edit_datetime %}
+                                <div class="form-text text-warning-emphasis mt-1" style="font-size: 0.75rem;">
+                                    <i class="bi bi-clock-history me-1"></i>Indulás előtt 24 órával az indulási időpont már nem módosítható.
+                                </div>
+                            {% else %}
+                                <div class="form-text text-muted mt-1" style="font-size: 0.75rem;">
+                                    <i class="bi bi-bell me-1"></i>Az időpont módosításáról a jelentkezett utasok értesítést kapnak.
+                                </div>
+                            {% endif %}
                         </div>
 
                         <div class="row g-3 mb-4">
                             <div class="col-6">
                                 <label class="form-label small fw-semibold text-secondary">Szabad helyek száma</label>
-                                <div class="input-icon-wrapper">
-                                    <i class="bi bi-people left-icon"></i>
-                                    <select name="available_seats" class="form-select form-select-custom">
-                                        {% for n in range(0, 9) %}
-                                            <option value="{{ n }}" {% if trip.available_seats == n %}selected{% endif %}>{{ n }}</option>
-                                        {% endfor %}
-                                    </select>
-                                </div>
+                                {% if not trip.is_completed and max_available_seats > 0 %}
+                                    <div class="input-icon-wrapper">
+                                        <i class="bi bi-people left-icon"></i>
+                                        <select name="available_seats" class="form-select form-select-custom">
+                                            {% for n in range(0, max_available_seats + 1) %}
+                                                <option value="{{ n }}" {% if trip.available_seats == n %}selected{% endif %}>{{ n }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="form-text text-muted mt-1" style="font-size: 0.72rem;">
+                                        Maximum {{ max_available_seats }} szabad hely állítható be ({{ booked_seats_total }}/{{ max_passenger_seats }} foglalt).
+                                    </div>
+                                {% else %}
+                                    <div class="input-icon-wrapper">
+                                        <i class="bi bi-people left-icon text-secondary"></i>
+                                        <select class="form-select form-select-custom" disabled>
+                                            <option value="{{ trip.available_seats }}" selected>{{ trip.available_seats }}</option>
+                                        </select>
+                                    </div>
+                                    <input type="hidden" name="available_seats" value="{{ trip.available_seats }}">
+                                    <div class="form-text text-muted mt-1" style="font-size: 0.72rem;">
+                                        {% if trip.is_completed %}
+                                            Befejezett utazás.
+                                        {% else %}
+                                            Az autó összes helye foglalt ({{ booked_seats_total }}/{{ max_passenger_seats }}).
+                                        {% endif %}
+                                    </div>
+                                {% endif %}
                             </div>
                             <div class="col-6">
                                 <label class="form-label small fw-semibold text-secondary">Ár / fő (RON)</label>
-                                <input type="number" name="price_per_seat" class="form-control form-control-custom" min="1" value="{{ trip.price_per_seat | int }}" required>
+                                <input type="number" name="price_per_seat" class="form-control form-control-custom" min="1" value="{{ trip.price_per_seat | int }}" {% if trip.is_completed %}disabled{% endif %} required>
+                            </div>
+                        </div>
+
+                        <!-- Utazási feltételek szerkesztése -->
+                        <div class="conditions-box mb-4">
+                            <div class="fw-bold small text-dark mb-3">
+                                <i class="bi bi-sliders text-primary me-1"></i> Utazási feltételek
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-md-4">
+                                    <label class="form-label text-muted" style="font-size: 0.76rem;">Dohányzás</label>
+                                    <select name="smoking_allowed" class="form-select form-select-custom py-2 px-3" style="font-size: 0.84rem;" {% if trip.is_completed %}disabled{% endif %}>
+                                        <option value="0" {% if not trip.smoking_allowed %}selected{% endif %}>Nem dohányzó</option>
+                                        <option value="1" {% if trip.smoking_allowed %}selected{% endif %}>Megengedett</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label text-muted" style="font-size: 0.76rem;">Csomagméret</label>
+                                    <select name="luggage_size" class="form-select form-select-custom py-2 px-3" style="font-size: 0.84rem;" {% if trip.is_completed %}disabled{% endif %}>
+                                        <option value="small" {% if (trip.luggage_size or 'small') == 'small' %}selected{% endif %}>Kisméretű</option>
+                                        <option value="medium" {% if trip.luggage_size == 'medium' %}selected{% endif %}>Közepes</option>
+                                        <option value="large" {% if trip.luggage_size == 'large' %}selected{% endif %}>Nagyméretű</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label text-muted" style="font-size: 0.76rem;">Kisállat</label>
+                                    <select name="pets_allowed" class="form-select form-select-custom py-2 px-3" style="font-size: 0.84rem;" {% if trip.is_completed %}disabled{% endif %}>
+                                        <option value="0" {% if not trip.pets_allowed %}selected{% endif %}>Nem hozható</option>
+                                        <option value="1" {% if trip.pets_allowed %}selected{% endif %}>Hozható</option>
+                                    </select>
+                                </div>
                             </div>
                         </div>
 
                         <hr class="text-muted opacity-25 my-4">
 
                         <div class="d-flex flex-wrap gap-3">
+                            {% if not trip.is_completed %}
                             <button type="submit" class="btn btn-purple flex-grow-1">
                                 Módosítások mentése
                             </button>
-                            <button type="button" class="btn btn-delete-soft" data-bs-toggle="modal" data-bs-target="#deleteRideModal">
+                            {% endif %}
+                            <button type="button" class="btn btn-delete-soft {% if trip.is_completed %}w-100{% endif %}" data-bs-toggle="modal" data-bs-target="#deleteRideModal">
                                 Utazás törlése
                             </button>
                         </div>
@@ -397,7 +478,7 @@
             <div class="col-lg-5">
                 <div class="card card-custom p-4 p-md-5">
                     <h4 class="font-bagel fw-bold text-dark mb-1">Utasok</h4>
-                    <p class="text-muted small mb-0">Jelentkezett utasok ({{ booked_seats_total }}/{{ total_seats }})</p>
+                    <p class="text-muted small mb-0">Jelentkezett utasok ({{ booked_seats_total }}/{{ max_passenger_seats }})</p>
 
                     <hr class="text-muted opacity-25 my-4">
 
@@ -424,10 +505,52 @@
                                 </div>
 
                                 {% if p.is_confirmed %}
-                                    <div class="phone-pill-box mb-1">
+                                    <div class="phone-pill-box mb-2">
                                         {{ p.phone }}
                                     </div>
-                                    <div class="text-muted" style="font-size: 0.72rem;">Kapcsolattartási telefonszám.</div>
+                                    <div class="d-flex justify-content-between align-items-center gap-2">
+                                        <span class="text-muted" style="font-size: 0.72rem;">Kapcsolattartási telefonszám.</span>
+                                        {% if can_remove_passenger %}
+                                            <button type="button" class="btn btn-link text-danger text-decoration-none p-0 fw-semibold" style="font-size: 0.76rem;" data-bs-toggle="modal" data-bs-target="#removePassengerModal{{ p.booking_id }}">
+                                                <i class="bi bi-person-x me-1"></i>Utas törlése
+                                            </button>
+                                        {% elif not trip.is_completed %}
+                                            <span class="text-muted fw-semibold" style="font-size: 0.74rem;" title="Indulás előtt 24 órával az elfogadott utas már nem törölhető.">
+                                                <i class="bi bi-lock-fill me-1"></i>Utas törlése zárolva
+                                            </span>
+                                        {% endif %}
+                                    </div>
+                                    {% if not can_remove_passenger and not trip.is_completed %}
+                                        <div class="form-text text-warning-emphasis mt-1 mb-0" style="font-size: 0.72rem;">
+                                            <i class="bi bi-clock-history me-1"></i>Indulás előtt 24 órával az elfogadott utas már nem törölhető.
+                                        </div>
+                                    {% endif %}
+
+                                    {% if can_remove_passenger %}
+                                    <!-- Utas törlése megerősítő modál -->
+                                    <div class="modal fade" id="removePassengerModal{{ p.booking_id }}" tabindex="-1" aria-hidden="true">
+                                        <div class="modal-dialog modal-dialog-centered">
+                                            <div class="modal-content border-0 rounded-4 p-2">
+                                                <div class="modal-header border-0">
+                                                    <h5 class="font-bagel fw-bold text-danger m-0">
+                                                        <i class="bi bi-person-x-fill me-1"></i> Utas törlése
+                                                    </h5>
+                                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                                </div>
+                                                <div class="modal-body small text-muted">
+                                                    <p class="text-dark fw-semibold mb-2">Biztosan eltávolítod {{ p.full_name }} utast ({{ p.seats }} hely) az utazásról?</p>
+                                                    <p class="mb-0">A törléssel a lefoglalt hely(ek) felszabadulnak, az utas pedig értesítést kap.</p>
+                                                </div>
+                                                <div class="modal-footer border-0">
+                                                    <button type="button" class="btn btn-light rounded-3 fw-semibold" data-bs-dismiss="modal">Mégse</button>
+                                                    <form action="/booking/{{ p.booking_id }}/remove" method="POST" class="m-0">
+                                                        <button type="submit" class="btn btn-danger rounded-3 fw-semibold px-4">Igen, törlés</button>
+                                                    </form>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    {% endif %}
                                 {% else %}
                                     <div class="text-muted mb-3" style="font-size: 0.78rem;">
                                         A jelentkezés a jóváhagyásodra vár.
@@ -454,7 +577,7 @@
                     <hr class="text-muted opacity-25 my-4">
 
                     <div class="d-flex justify-content-between align-items-center small">
-                        <span class="text-muted">Összesen {{ total_seats }} utashely</span>
+                        <span class="text-muted">Összesen {{ max_passenger_seats }} utashely</span>
                         <span class="badge-seats-summary">{{ trip.available_seats }} szabad hely</span>
                     </div>
                 </div>
@@ -475,7 +598,7 @@
                 </div>
                 <div class="modal-body small text-muted">
                     <p class="text-dark fw-semibold mb-2">Biztosan törlöd a(z) {{ trip.start_city }} &rarr; {{ trip.destination_city }} hirdetésedet?</p>
-                    <p class="mb-0">A törléssel az úthoz tartozó összes foglalás is megszűnik.</p>
+                    <p class="mb-0">A törléssel az úthoz tartozó összes foglalás megszűnik, az utasok pedig értesítést kapnak.</p>
                 </div>
                 <div class="modal-footer border-0">
                     <button type="button" class="btn btn-light rounded-3 fw-semibold" data-bs-dismiss="modal">Mégse</button>
@@ -490,25 +613,26 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/js/bootstrap.bundle.min.js"></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script>
+        {% if can_edit_datetime %}
         flatpickr("#manage-datetime", {
             enableTime: true,
             dateFormat: "Y-m-d H:i",
             time_24hr: true,
             locale: "hu",
+            minDate: "{{ min_edit_datetime }}",
             minuteIncrement: 15
         });
+        {% endif %}
 
-        let currentFromLat = {{ trip.start_latitude if trip.start_latitude is not none else 46.5425 }};
-        let currentFromLng = {{ trip.start_longitude if trip.start_longitude is not none else 24.5575 }};
-        let currentToLat = {{ trip.destination_latitude if trip.destination_latitude is not none else 46.7712 }};
-        let currentToLng = {{ trip.destination_longitude if trip.destination_longitude is not none else 23.6236 }};
+        const currentFromLat = {{ trip.start_latitude if trip.start_latitude is not none else 46.5425 }};
+        const currentFromLng = {{ trip.start_longitude if trip.start_longitude is not none else 24.5575 }};
+        const currentToLat = {{ trip.destination_latitude if trip.destination_latitude is not none else 46.7712 }};
+        const currentToLng = {{ trip.destination_longitude if trip.destination_longitude is not none else 23.6236 }};
 
         const manageMap = L.map('manage-map', { zoomControl: false }).setView([currentFromLat, currentFromLng], 8);
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             attribution: '&copy; OpenStreetMap'
         }).addTo(manageMap);
-
-        let mapLayers = [];
 
         function formatDurationHu(minutes) {
             const hrs = Math.floor(minutes / 60);
@@ -516,160 +640,35 @@
             return hrs > 0 ? (mins > 0 ? `${hrs} óra ${mins} perc` : `${hrs} óra`) : `${mins} perc`;
         }
 
-        function drawManageRoute() {
-            mapLayers.forEach(l => manageMap.removeLayer(l));
-            mapLayers = [];
+        const fromLabel = {{ trip.start_city | tojson }};
+        const toLabel = {{ trip.destination_city | tojson }};
 
-            const fromLabel = document.getElementById('from-input').value.trim() || "Indulás";
-            const toLabel = document.getElementById('to-input').value.trim() || "Érkezés";
+        L.marker([currentFromLat, currentFromLng]).addTo(manageMap).bindPopup(`<b>Indulás:</b> ${fromLabel}`);
+        L.marker([currentToLat, currentToLng]).addTo(manageMap).bindPopup(`<b>Érkezés:</b> ${toLabel}`);
 
-            const startMarker = L.marker([currentFromLat, currentFromLng]).addTo(manageMap).bindPopup(`<b>Indulás:</b> ${fromLabel}`);
-            const endMarker = L.marker([currentToLat, currentToLng]).addTo(manageMap).bindPopup(`<b>Érkezés:</b> ${toLabel}`);
-            mapLayers.push(startMarker, endMarker);
-
-            fetch(`https://router.project-osrm.org/route/v1/driving/${currentFromLng},${currentFromLat};${currentToLng},${currentToLat}?overview=full&geometries=geojson`)
-                .then(res => res.json())
-                .then(data => {
-                    if (data.routes && data.routes.length > 0) {
-                        const route = data.routes[0];
-                        const routeLayer = L.geoJSON(route.geometry, {
-                            style: { color: '#635BFF', weight: 4, opacity: 0.85 }
-                        }).addTo(manageMap);
-                        mapLayers.push(routeLayer);
-                        manageMap.fitBounds(routeLayer.getBounds(), { padding: [25, 25] });
-
-                        const mins = Math.round(route.duration / 60);
-                        const km = Math.round(route.distance / 1000);
-                        document.getElementById('manage-route-meta').innerText = `${formatDurationHu(mins)} • ${km} km`;
-                    }
-                })
-                .catch(() => {
-                    const line = L.polyline([[currentFromLat, currentFromLng], [currentToLat, currentToLng]], {
-                        color: '#635BFF', weight: 4, dashArray: '6, 8'
+        fetch(`https://router.project-osrm.org/route/v1/driving/${currentFromLng},${currentFromLat};${currentToLng},${currentToLat}?overview=full&geometries=geojson`)
+            .then(res => res.json())
+            .then(data => {
+                if (data.routes && data.routes.length > 0) {
+                    const route = data.routes[0];
+                    const routeLayer = L.geoJSON(route.geometry, {
+                        style: { color: '#635BFF', weight: 4, opacity: 0.85 }
                     }).addTo(manageMap);
-                    mapLayers.push(line);
-                    manageMap.fitBounds(line.getBounds(), { padding: [25, 25] });
-                });
-        }
+                    manageMap.fitBounds(routeLayer.getBounds(), { padding: [25, 25] });
 
-        drawManageRoute();
-
-        const popularCities = [
-            { name: "Marosvásárhely", lat: 46.5425, lng: 24.5575, alt: ["marosvasarhely", "targu mures"] },
-            { name: "Kolozsvár", lat: 46.7712, lng: 23.6236, alt: ["kolozsvar", "cluj"] },
-            { name: "Brassó", lat: 45.6579, lng: 25.6012, alt: ["brasso", "brasov"] },
-            { name: "Sepsiszentgyörgy", lat: 45.8636, lng: 25.7878, alt: ["sepsiszentgyorgy", "sfantu gheorghe"] },
-            { name: "Székelyudvarhely", lat: 46.3053, lng: 25.2936, alt: ["szekelyudvarhely", "odorheiu secuiesc"] },
-            { name: "Csíkszereda", lat: 46.3606, lng: 25.8016, alt: ["csikszereda", "miercurea ciuc"] },
-            { name: "Nagyszeben", lat: 45.7983, lng: 24.1256, alt: ["nagyszeben", "sibiu"] },
-            { name: "Barót", lat: 46.0747, lng: 25.6025, alt: ["barot", "baraolt"] },
-            { name: "Farkaslaka", lat: 46.3811, lng: 25.2153, alt: ["farkaslaka", "lupeni"] },
-            { name: "Kézdivásárhely", lat: 46.0000, lng: 26.1383, alt: ["kezdivasarhely", "targu secuiesc"] },
-            { name: "Gyergyószentmiklós", lat: 46.7225, lng: 25.6006, alt: ["gyergyoszentmiklos", "gheorgheni"] }
-        ];
-
-        function normalizeText(text) {
-            if (!text) return "";
-            return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-        }
-
-        function setupCityAutocomplete(inputId, resultsId, latId, lngId, isOrigin) {
-            const input = document.getElementById(inputId);
-            const resultsDiv = document.getElementById(resultsId);
-            let timer = null;
-
-            function applyCoordinates(lat, lng) {
-                document.getElementById(latId).value = lat;
-                document.getElementById(lngId).value = lng;
-                if (isOrigin) {
-                    currentFromLat = parseFloat(lat);
-                    currentFromLng = parseFloat(lng);
-                } else {
-                    currentToLat = parseFloat(lat);
-                    currentToLng = parseFloat(lng);
+                    const mins = Math.round(route.duration / 60);
+                    const km = Math.round(route.distance / 1000);
+                    document.getElementById('manage-route-meta').innerText = `${formatDurationHu(mins)} • ${km} km`;
                 }
-                drawManageRoute();
-            }
-
-            input.addEventListener('input', function() {
-                clearTimeout(timer);
-                document.getElementById(latId).value = '';
-                document.getElementById(lngId).value = '';
-                const q = normalizeText(this.value);
-
-                if (!q) {
-                    resultsDiv.style.display = 'none';
-                    return;
-                }
-
-                resultsDiv.innerHTML = '';
-                const added = new Set();
-
-                popularCities.filter(c => normalizeText(c.name).includes(q) || c.alt.some(a => a.includes(q))).forEach(c => {
-                    added.add(normalizeText(c.name));
-                    const div = document.createElement('div');
-                    div.className = 'autocomplete-item';
-                    div.innerHTML = `<span><i class="bi bi-geo-alt-fill text-primary me-2"></i><strong>${c.name}</strong></span><span class="text-muted small">Románia</span>`;
-                    div.onclick = () => {
-                        input.value = c.name;
-                        resultsDiv.style.display = 'none';
-                        applyCoordinates(c.lat, c.lng);
-                    };
-                    resultsDiv.appendChild(div);
-                });
-
-                if (resultsDiv.children.length > 0) resultsDiv.style.display = 'block';
-
-                if (q.length >= 2) {
-                    timer = setTimeout(() => {
-                        fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(input.value.trim())}&bbox=20.2,43.6,29.7,48.3&limit=8`)
-                            .then(r => r.json())
-                            .then(data => {
-                                (data.features || []).forEach(f => {
-                                    const p = f.properties;
-                                    if (p.countrycode && p.countrycode.toLowerCase() !== 'ro') return;
-                                    const name = p.name || p.city || p.town || p.village;
-                                    if (!name || added.has(normalizeText(name))) return;
-                                    added.add(normalizeText(name));
-
-                                    const div = document.createElement('div');
-                                    div.className = 'autocomplete-item';
-                                    div.innerHTML = `<span><i class="bi bi-geo-alt text-secondary me-2"></i><strong>${name}</strong></span><span class="text-muted small">${p.county || 'Románia'}</span>`;
-                                    div.onclick = () => {
-                                        input.value = name;
-                                        resultsDiv.style.display = 'none';
-                                        applyCoordinates(f.geometry.coordinates[1], f.geometry.coordinates[0]);
-                                    };
-                                    resultsDiv.appendChild(div);
-                                });
-                                if (resultsDiv.children.length > 0) resultsDiv.style.display = 'block';
-                            }).catch(() => {});
-                    }, 150);
-                }
+            })
+            .catch(() => {
+                const line = L.polyline([[currentFromLat, currentFromLng], [currentToLat, currentToLng]], {
+                    color: '#635BFF', weight: 4, dashArray: '6, 8'
+                }).addTo(manageMap);
+                manageMap.fitBounds(line.getBounds(), { padding: [25, 25] });
             });
-
-            input.addEventListener('change', function() {
-                if (!document.getElementById(latId).value && this.value.trim().length >= 2) {
-                    fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(this.value.trim())}&bbox=20.2,43.6,29.7,48.3&limit=1`)
-                        .then(r => r.json())
-                        .then(data => {
-                            if (data.features && data.features.length > 0) {
-                                const coords = data.features[0].geometry.coordinates;
-                                applyCoordinates(coords[1], coords[0]);
-                            }
-                        }).catch(() => {});
-                }
-            });
-
-            document.addEventListener('click', e => {
-                if (!input.contains(e.target) && !resultsDiv.contains(e.target)) {
-                    resultsDiv.style.display = 'none';
-                }
-            });
-        }
-
-        setupCityAutocomplete('from-input', 'from-results', 'from-lat', 'from-lng', true);
-        setupCityAutocomplete('to-input', 'to-results', 'to-lat', 'to-lng', false);
     </script>
+
+    {% include '_notifications.html' %}
 </body>
 </html>
