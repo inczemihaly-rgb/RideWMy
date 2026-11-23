@@ -72,11 +72,11 @@
             box-shadow: 0 10px 30px rgba(0, 0, 0, 0.04);
             padding: 44px 38px;
             width: 100%;
-            max-width: 440px;
+            max-width: 460px;
             border: none;
         }
 
-        .form-control-custom {
+        .form-control-custom, .form-select-custom {
             background-color: #F3F4F6;
             border: none;
             border-radius: 12px;
@@ -88,8 +88,63 @@
             transition: background-color 0.2s;
         }
 
-        .form-control-custom:focus {
+        .form-control-custom:focus, .form-select-custom:focus {
             background-color: #E5E7EB;
+        }
+
+        .password-wrapper {
+            position: relative;
+        }
+
+        .password-toggle-btn {
+            position: absolute;
+            right: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: none;
+            border: none;
+            color: #6B7280;
+            padding: 4px 6px;
+            cursor: pointer;
+            line-height: 1;
+        }
+
+        .password-toggle-btn:hover {
+            color: #1F2937;
+        }
+
+        .pw-rules-box {
+            background-color: #F9FAFB;
+            border: 1px solid #E5E7EB;
+            border-radius: 12px;
+            padding: 10px 14px;
+            margin-top: 8px;
+        }
+
+        .pw-rule {
+            font-size: 0.78rem;
+            color: #6B7280;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 3px;
+            transition: color 0.2s;
+        }
+
+        .pw-rule:last-child {
+            margin-bottom: 0;
+        }
+
+        .pw-rule.valid {
+            color: #10B981;
+            font-weight: 500;
+        }
+
+        .security-section {
+            background-color: #F8F7FF;
+            border: 1px solid #E5E2FF;
+            border-radius: 14px;
+            padding: 14px 16px;
         }
 
         .btn-purple {
@@ -138,7 +193,7 @@
                         <span class="fw-semibold small text-dark">{{ session.get('user_name') }}</span>
                     </div>
                     <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 mt-2">
-                        <li><a class="dropdown-item" href="#"><i class="bi bi-person me-2"></i>Profilom</a></li>
+                        <li><a class="dropdown-item" href="/profile"><i class="bi bi-person me-2"></i>Profilom</a></li>
                         <li><a class="dropdown-item text-danger" href="/logout"><i class="bi bi-box-arrow-right me-2"></i>Kijelentkezés</a></li>
                     </ul>
                 </div>
@@ -172,11 +227,11 @@
                 {% endif %}
             {% endwith %}
 
-            <form action="/register" method="POST">
+            <form action="/register" method="POST" id="registerForm">
                 
                 <div class="mb-3">
                     <label class="form-label small fw-semibold text-secondary mb-1">Teljes név</label>
-                    <input type="text" name="full_name" class="form-control form-control-custom" placeholder="Kovács János" required autocomplete="name">
+                    <input type="text" id="fullNameInput" name="full_name" class="form-control form-control-custom" placeholder="Kiss János" required autocomplete="name">
                 </div>
 
                 <div class="mb-3">
@@ -196,9 +251,46 @@
                            autocomplete="tel">
                 </div>
 
-                <div class="mb-4">
+                <div class="mb-3">
                     <label class="form-label small fw-semibold text-secondary mb-1">Jelszó</label>
-                    <input type="password" name="password" class="form-control form-control-custom" placeholder="••••••••" required autocomplete="new-password">
+                    <div class="password-wrapper">
+                        <input type="password" id="regPassword" name="password" class="form-control form-control-custom pe-5" placeholder="••••••••" required autocomplete="new-password">
+                        <button type="button" class="password-toggle-btn" id="toggleRegPassword" aria-label="Jelszó megjelenítése">
+                            <i class="bi bi-eye"></i>
+                        </button>
+                    </div>
+                    <div class="pw-rules-box">
+                        <div class="pw-rule" id="rule-length"><i class="bi bi-circle"></i> Legalább 8 karakter</div>
+                        <div class="pw-rule" id="rule-upper"><i class="bi bi-circle"></i> Legalább 1 nagybetű (A–Z)</div>
+                        <div class="pw-rule" id="rule-lower"><i class="bi bi-circle"></i> Legalább 1 kisbetű (a–z)</div>
+                        <div class="pw-rule" id="rule-digit"><i class="bi bi-circle"></i> Legalább 1 szám (0–9)</div>
+                        <div class="pw-rule" id="rule-special"><i class="bi bi-circle"></i> Legalább 1 speciális karakter (!@#$%._-)</div>
+                    </div>
+                </div>
+
+                <div class="security-section mb-4">
+                    <div class="d-flex align-items-center gap-1 mb-2">
+                        <i class="bi bi-shield-lock-fill" style="color: var(--primary-purple);"></i>
+                        <span class="small fw-semibold text-dark">Fiók helyreállítási adat</span>
+                    </div>
+                    <p class="text-muted mb-2" style="font-size: 0.76rem;">
+                        Ha elfelejted a jelszavadat, ennek a kérdésnek a megválaszolásával tudsz újat beállítani.
+                    </p>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold text-secondary mb-1">Biztonsági kérdés</label>
+                        <select name="security_question" class="form-select form-select-custom bg-white" required>
+                            <option value="" disabled selected>Válassz egy kérdést...</option>
+                            <option value="Mi volt az első háziállatod neve?">Mi volt az első háziállatod neve?</option>
+                            <option value="Melyik városban születtél?">Melyik városban születtél?</option>
+                            <option value="Mi volt az első autód márkája vagy típusa?">Mi volt az első autód márkája vagy típusa?</option>
+                            <option value="Mi az édesanyád leánykori keresztneve?">Mi az édesanyád leánykori keresztneve?</option>
+                            <option value="Mi volt a kedvenc tantárgyad az iskolában?">Mi volt a kedvenc tantárgyad az iskolában?</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label small fw-semibold text-secondary mb-1">Biztonsági válasz</label>
+                        <input type="text" name="security_answer" class="form-control form-control-custom bg-white" placeholder="Pl. Morzsi (kis- és nagybetű nem számít)" required autocomplete="off">
+                    </div>
                 </div>
 
                 <button type="submit" class="btn btn-purple w-100 mb-2">
@@ -210,5 +302,72 @@
     </div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Teljes név automatikus nagybetűsítése (első betű + minden szóköz/kötőjel után)
+        const fullNameInput = document.getElementById('fullNameInput');
+        if (fullNameInput) {
+            fullNameInput.addEventListener('input', function () {
+                const start = this.selectionStart;
+                const end = this.selectionEnd;
+                const formatted = this.value.replace(/(^|[\s-])(\S)/g, function (_, sep, char) {
+                    return sep + char.toLocaleUpperCase('hu-HU');
+                });
+                if (this.value !== formatted) {
+                    this.value = formatted;
+                    this.setSelectionRange(start, end);
+                }
+            });
+        }
+
+        // Jelszó megjelenítése / elrejtése
+        const regPassword = document.getElementById('regPassword');
+        const toggleRegPassword = document.getElementById('toggleRegPassword');
+        if (toggleRegPassword && regPassword) {
+            toggleRegPassword.addEventListener('click', function () {
+                const isPwd = regPassword.type === 'password';
+                regPassword.type = isPwd ? 'text' : 'password';
+                this.innerHTML = isPwd ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
+            });
+        }
+
+        // Élő jelszókövetelmény-ellenőrzés
+        const rules = {
+            length: { el: document.getElementById('rule-length'), test: (v) => v.length >= 8 },
+            upper:  { el: document.getElementById('rule-upper'),  test: (v) => /[A-ZÁÉÍÓÖŐÚÜŰ]/.test(v) },
+            lower:  { el: document.getElementById('rule-lower'),  test: (v) => /[a-záéíóöőúüű]/.test(v) },
+            digit:  { el: document.getElementById('rule-digit'),  test: (v) => /[0-9]/.test(v) },
+            special:{ el: document.getElementById('rule-special'),test: (v) => /[^A-Za-z0-9ÁÉÍÓÖŐÚÜŰáéíóöőúüű]/.test(v) }
+        };
+
+        function checkPasswordRules(val) {
+            let allValid = true;
+            Object.values(rules).forEach((rule) => {
+                const ok = rule.test(val);
+                if (!ok) allValid = false;
+                rule.el.classList.toggle('valid', ok);
+                const icon = rule.el.querySelector('i');
+                if (icon) {
+                    icon.className = ok ? 'bi bi-check-circle-fill' : 'bi bi-circle';
+                }
+            });
+            return allValid;
+        }
+
+        if (regPassword) {
+            regPassword.addEventListener('input', function () {
+                checkPasswordRules(this.value);
+            });
+        }
+
+        const registerForm = document.getElementById('registerForm');
+        if (registerForm) {
+            registerForm.addEventListener('submit', function (e) {
+                if (!checkPasswordRules(regPassword.value)) {
+                    e.preventDefault();
+                    regPassword.focus();
+                }
+            });
+        }
+    </script>
 </body>
 </html>

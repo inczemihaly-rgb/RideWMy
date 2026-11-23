@@ -209,11 +209,11 @@
                 
                 {% if session.get('user_name') %}
                 <div class="d-flex align-items-center gap-2">
-                    {% if pending_requests_count and pending_requests_count > 0 %}
-                    <a href="/profile#pending-requests" class="btn btn-sm rounded-pill px-3 py-1 fw-semibold text-decoration-none d-inline-flex align-items-center gap-1" style="background-color: #FEF3C7; color: #B45309; border: 1px solid #FDE68A;" title="Új jelentkezők várnak jóváhagyásra">
+                    {% if unread_notifications_count and unread_notifications_count > 0 %}
+                    <button type="button" id="nav-notif-btn" data-bs-toggle="modal" data-bs-target="#notificationsModal" class="btn btn-sm rounded-pill px-3 py-1 fw-semibold d-inline-flex align-items-center gap-1" style="background-color: #FEF3C7; color: #B45309; border: 1px solid #FDE68A;" title="Értesítések megnyitása kis ablakban">
                         <i class="bi bi-bell-fill"></i>
-                        <span>{{ pending_requests_count }} jelentkező</span>
-                    </a>
+                        <span><span id="nav-notif-count">{{ unread_notifications_count }}</span> értesítés</span>
+                    </button>
                     {% endif %}
                     <div class="dropdown">
                         <div class="user-pill" data-bs-toggle="dropdown" aria-expanded="false">
@@ -458,5 +458,7 @@
         setupFastAutocomplete('from-input', 'from-results');
         setupFastAutocomplete('to-input', 'to-results');
     </script>
+
+    {% include '_notifications.html' %}
 </body>
 </html>
