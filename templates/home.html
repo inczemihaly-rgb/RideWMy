@@ -3,11 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>RIDEWMY - Olcsó és kényelmes utazás Erdélyben</title>
+    <title>RIDEWMY - Olcsó és kényelmes utazás Romániában</title>
     
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.1/font/bootstrap-icons.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
@@ -22,12 +22,18 @@
         }
 
         body {
-            font-family: 'Poppins', sans-serif;
+            font-family: 'Plus Jakarta Sans', sans-serif;
             background-color: var(--bg-gray);
             color: #1F2937;
         }
 
-        .brand-logo, .font-bagel {
+        h1, h2, h3, h4, h5, .font-bagel {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+        }
+
+        .brand-logo {
             font-family: 'Bagel Fat One', cursive;
         }
 
@@ -189,8 +195,8 @@
             justify-content: space-between;
         }
 
-        .autocomplete-item:hover {
-            background-color: #F3F4F6;
+        .autocomplete-item:hover, .autocomplete-item.active {
+            background-color: #EDE9FE;
             color: var(--primary-purple);
             font-weight: 600;
         }
@@ -202,41 +208,46 @@
     <nav class="navbar navbar-expand-lg navbar-custom sticky-top py-3">
         <div class="container" style="max-width: 1100px;">
             <a class="navbar-brand brand-logo fs-3 text-dark" href="/">RIDEWMY</a>
+            <button class="navbar-toggler border-0 shadow-none" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Menü megnyitása">
+                <span class="navbar-toggler-icon"></span>
+            </button>
             
-            <div class="d-flex align-items-center gap-3 gap-md-4">
-                <a href="/search" class="nav-link fw-medium fs-6 text-muted">Utak keresése</a>
-                <a href="/create-ride" class="nav-link fw-medium fs-6 text-muted">Hirdetés feladása</a>
-                
-                {% if session.get('user_name') %}
-                <div class="d-flex align-items-center gap-2">
-                    {% if unread_notifications_count and unread_notifications_count > 0 %}
-                    <button type="button" id="nav-notif-btn" data-bs-toggle="modal" data-bs-target="#notificationsModal" class="btn btn-sm rounded-pill px-3 py-1 fw-semibold d-inline-flex align-items-center gap-1" style="background-color: #FEF3C7; color: #B45309; border: 1px solid #FDE68A;" title="Értesítések megnyitása kis ablakban">
-                        <i class="bi bi-bell-fill"></i>
-                        <span><span id="nav-notif-count">{{ unread_notifications_count }}</span> értesítés</span>
-                    </button>
-                    {% endif %}
-                    <div class="dropdown">
-                        <div class="user-pill" data-bs-toggle="dropdown" aria-expanded="false">
-                            <div class="user-avatar-tag">{{ session.get('user_name')[:2]|upper }}</div>
-                            <span class="fw-semibold small text-dark">{{ session.get('user_name') }}</span>
+            <div class="collapse navbar-collapse justify-content-end mt-2 mt-lg-0" id="navbarNav">
+                <div class="d-flex flex-column flex-lg-row align-items-start align-items-lg-center gap-3 gap-lg-4">
+                    <a href="/search" class="nav-link fw-medium fs-6 text-muted">Utak keresése</a>
+                    <a href="/create-ride" class="nav-link fw-medium fs-6 text-muted">Hirdetés feladása</a>
+                    
+                    {% if session.get('user_name') %}
+                    <div class="d-flex align-items-center gap-2">
+                        {% if unread_notifications_count and unread_notifications_count > 0 %}
+                        <button type="button" id="nav-notif-btn" data-bs-toggle="modal" data-bs-target="#notificationsModal" class="btn btn-sm rounded-pill px-3 py-1 fw-semibold d-inline-flex align-items-center gap-1" style="background-color: #FEF3C7; color: #B45309; border: 1px solid #FDE68A;" title="Értesítések megnyitása kis ablakban">
+                            <i class="bi bi-bell-fill"></i>
+                            <span><span id="nav-notif-count">{{ unread_notifications_count }}</span> értesítés</span>
+                        </button>
+                        {% endif %}
+                        <div class="dropdown">
+                            <div class="user-pill" data-bs-toggle="dropdown" aria-expanded="false">
+                                <div class="user-avatar-tag">{{ session.get('user_name')[:2]|upper }}</div>
+                                <span class="fw-semibold small text-dark">{{ session.get('user_name') }}</span>
+                            </div>
+                            <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 mt-2">
+                                <li>
+                                    <a class="dropdown-item d-flex justify-content-between align-items-center" href="/profile">
+                                        <span><i class="bi bi-person me-2"></i>Profilom</span>
+                                        {% if pending_requests_count and pending_requests_count > 0 %}
+                                            <span class="badge rounded-pill" style="background-color: #FEF3C7; color: #D97706;">{{ pending_requests_count }}</span>
+                                        {% endif %}
+                                    </a>
+                                </li>
+                                <li><a class="dropdown-item text-danger" href="/logout"><i class="bi bi-box-arrow-right me-2"></i>Kijelentkezés</a></li>
+                            </ul>
                         </div>
-                        <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 mt-2">
-                            <li>
-                                <a class="dropdown-item d-flex justify-content-between align-items-center" href="/profile">
-                                    <span><i class="bi bi-person me-2"></i>Profilom</span>
-                                    {% if pending_requests_count and pending_requests_count > 0 %}
-                                        <span class="badge rounded-pill" style="background-color: #FEF3C7; color: #D97706;">{{ pending_requests_count }}</span>
-                                    {% endif %}
-                                </a>
-                            </li>
-                            <li><a class="dropdown-item text-danger" href="/logout"><i class="bi bi-box-arrow-right me-2"></i>Kijelentkezés</a></li>
-                        </ul>
                     </div>
+                    {% else %}
+                    <a href="/register" class="nav-link fw-medium fs-6 text-muted">Regisztráció</a>
+                    <a href="/login" class="btn btn-purple px-4 py-2 text-decoration-none fs-6">Bejelentkezés</a>
+                    {% endif %}
                 </div>
-                {% else %}
-                <a href="/register" class="nav-link fw-medium fs-6 text-muted">Regisztráció</a>
-                <a href="/login" class="btn btn-purple px-4 py-2 text-decoration-none fs-6">Bejelentkezés</a>
-                {% endif %}
             </div>
         </div>
     </nav>
@@ -244,9 +255,9 @@
     <!-- Főoldali Kereső Fejléc (Hero) -->
     <div class="container py-5" style="max-width: 1100px;">
         <div class="hero-card text-center mb-5">
-            <h1 class="font-bagel display-6 fw-bold mb-4 text-dark">Olcsó és kényelmes utazás Erdélyben</h1>
+            <h1 class="font-bagel display-6 fw-bold mb-4 text-dark">Olcsó és kényelmes utazás Romániában</h1>
             
-            <form action="/search" method="GET" class="row g-3 align-items-center justify-content-center">
+            <form action="/search" method="GET" id="home-search-form" class="row g-3 align-items-center justify-content-center">
                 <!-- Honnan -->
                 <div class="col-md-3">
                     <div class="figma-input-wrapper">
@@ -350,102 +361,211 @@
         });
 
         const popularCities = [
+            { name: "Marosvásárhely", alt: ["marosvasarhely", "maros", "vasarhely", "targu mures", "tg mures"] },
+            { name: "Kolozsvár", alt: ["kolozsvar", "kolozs", "cluj", "cluj-napoca", "cluj napoca"] },
+            { name: "Brassó", alt: ["brasso", "brasov"] },
+            { name: "Sepsiszentgyörgy", alt: ["sepsiszentgyorgy", "sepsi", "szentgyorgy", "sfantu gheorghe"] },
+            { name: "Székelyudvarhely", alt: ["szekelyudvarhely", "udvarhely", "odorheiu secuiesc", "odorhei"] },
+            { name: "Csíkszereda", alt: ["csikszereda", "csik", "szereda", "miercurea ciuc"] },
+            { name: "Nagyszeben", alt: ["nagyszeben", "szeben", "sibiu"] },
+            { name: "Kézdivásárhely", alt: ["kezdivasarhely", "kezdi", "targu secuiesc"] },
+            { name: "Gyergyószentmiklós", alt: ["gyergyoszentmiklos", "gyergyo", "gheorgheni"] },
             { name: "Barót", alt: ["barot", "baraolt"] },
             { name: "Farkaslaka", alt: ["farkaslaka", "lupeni"] },
-            { name: "Marosvásárhely", alt: ["marosvasarhely", "targu mures"] },
-            { name: "Kolozsvár", alt: ["kolozsvar", "cluj"] },
-            { name: "Brassó", alt: ["brasso", "brasov"] },
-            { name: "Nagyszeben", alt: ["nagyszeben", "sibiu"] },
-            { name: "Sepsiszentgyörgy", alt: ["sepsiszentgyorgy", "sfantu gheorghe"] },
-            { name: "Székelyudvarhely", alt: ["szekelyudvarhely", "odorheiu secuiesc"] },
-            { name: "Csíkszereda", alt: ["csikszereda", "miercurea ciuc"] },
-            { name: "Bacău", alt: ["bacau"] }
+            { name: "Szováta", alt: ["szovata", "sovata"] },
+            { name: "Parajd", alt: ["parajd", "praid"] },
+            { name: "Korond", alt: ["korond", "corund"] },
+            { name: "Székelykeresztúr", alt: ["szekelykeresztur", "keresztur", "cristuru secuiesc"] },
+            { name: "Nagyvárad", alt: ["nagyvarad", "varad", "oradea"] },
+            { name: "Arad", alt: ["arad"] },
+            { name: "Temesvár", alt: ["temesvar", "temes", "timisoara"] },
+            { name: "Szatmárnémeti", alt: ["szatmarnemeti", "szatmar", "satu mare"] },
+            { name: "Bacău", alt: ["bacau", "bako"] },
+            { name: "Bukarest", alt: ["bukarest", "bucuresti", "bucharest"] }
         ];
 
         function normalizeText(text) {
             if (!text) return "";
-            return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ț/g, "t").replace(/Ț/g, "t").replace(/ș/g, "s").replace(/Ș/g, "s").replace(/ă/g, "a").replace(/Ă/g, "a").replace(/î/g, "i").replace(/Î/g, "i").replace(/â/g, "a").replace(/Â/g, "a").toLowerCase().trim();
+            return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+                .replace(/ț/g, "t").replace(/Ț/g, "t")
+                .replace(/ș/g, "s").replace(/Ș/g, "s")
+                .replace(/ă/g, "a").replace(/Ă/g, "a")
+                .replace(/î/g, "i").replace(/Î/g, "i")
+                .replace(/â/g, "a").replace(/Â/g, "a")
+                .toLowerCase().trim();
         }
 
-        function setupFastAutocomplete(inputId, resultsId) {
+        function getRankedLocalCities(queryRaw) {
+            const queryNorm = normalizeText(queryRaw);
+            if (!queryNorm) return [];
+            return popularCities
+                .map(c => {
+                    const allForms = [normalizeText(c.name), ...(c.alt || []).map(a => normalizeText(a))];
+                    let score = -1;
+                    for (const form of allForms) {
+                        if (form === queryNorm) score = Math.max(score, 1000);
+                        else if (form.startsWith(queryNorm)) score = Math.max(score, 800);
+                        else if (form.split(/[\s-]+/).some(w => w.startsWith(queryNorm))) score = Math.max(score, 600);
+                        else if (form.includes(queryNorm)) score = Math.max(score, 350);
+                    }
+                    return { name: c.name, subtitle: "Népszerű", isPopular: true, score };
+                })
+                .filter(c => c.score > 0)
+                .sort((a, b) => b.score - a.score);
+        }
+
+        const VALID_SETTLEMENT_TYPES = new Set(['city', 'town', 'village', 'hamlet', 'municipality', 'locality', 'suburb']);
+        const TYPE_BONUS = { city: 200, municipality: 180, town: 150, village: 80, hamlet: 50, locality: 40, suburb: 30 };
+
+        function filterAndRankPhotonFeatures(features, queryRaw) {
+            const queryNorm = normalizeText(queryRaw);
+            if (!features || !queryNorm) return [];
+            const seen = new Set();
+            const ranked = [];
+
+            features.forEach(feat => {
+                const props = feat.properties || {};
+                if (props.countrycode && props.countrycode.toLowerCase() !== 'ro') return;
+                const osmVal = (props.osm_value || props.type || '').toLowerCase();
+                if (osmVal && !VALID_SETTLEMENT_TYPES.has(osmVal)) return;
+
+                const cityName = props.name || props.city || props.town || props.village;
+                if (!cityName) return;
+
+                const cityNorm = normalizeText(cityName);
+                if (seen.has(cityNorm)) return;
+                seen.add(cityNorm);
+
+                let score = TYPE_BONUS[osmVal] || 20;
+                if (cityNorm === queryNorm) score += 1000;
+                else if (cityNorm.startsWith(queryNorm)) score += 750;
+                else if (cityNorm.split(/[\s-]+/).some(w => w.startsWith(queryNorm))) score += 500;
+                else if (cityNorm.includes(queryNorm)) score += 250;
+                else return;
+
+                ranked.push({
+                    name: cityName,
+                    subtitle: props.county || props.state || 'Románia',
+                    isPopular: false,
+                    score
+                });
+            });
+
+            return ranked.sort((a, b) => b.score - a.score);
+        }
+
+        function setupSmartSearchAutocomplete(inputId, resultsId) {
             const input = document.getElementById(inputId);
             const resultsDiv = document.getElementById(resultsId);
             let debounceTimer = null;
+            let currentMatches = [];
+            let activeIndex = -1;
+            let isExplicitlyChosen = false;
 
-            if (!input || !resultsDiv) return;
+            if (!input || !resultsDiv) return { autocompleteIfNeeded: () => {} };
 
-            input.addEventListener('input', function() {
-                clearTimeout(debounceTimer);
-                const queryRaw = this.value.trim();
-                const queryNorm = normalizeText(queryRaw);
+            function renderDropdown(items) {
+                currentMatches = items;
+                activeIndex = -1;
+                resultsDiv.innerHTML = '';
 
-                if (queryNorm.length < 1) {
+                if (!items.length) {
                     resultsDiv.style.display = 'none';
-                    resultsDiv.innerHTML = '';
                     return;
                 }
 
-                const localMatches = popularCities.filter(c => {
-                    const nameNorm = normalizeText(c.name);
-                    return nameNorm.includes(queryNorm) || (c.alt && c.alt.some(a => normalizeText(a).includes(queryNorm)));
-                });
-
-                const addedNames = new Set();
-                resultsDiv.innerHTML = '';
-
-                localMatches.forEach(item => {
-                    addedNames.add(normalizeText(item.name));
+                items.forEach(item => {
                     const itemDiv = document.createElement('div');
                     itemDiv.className = 'autocomplete-item';
-                    itemDiv.innerHTML = `<div><i class="bi bi-geo-alt-fill me-2 text-primary"></i><strong>${item.name}</strong></div><span class="text-muted small">Népszerű</span>`;
-                    itemDiv.addEventListener('click', function(e) {
+                    const iconHtml = item.isPopular
+                        ? '<i class="bi bi-geo-alt-fill me-2 text-primary"></i>'
+                        : '<i class="bi bi-geo-alt me-2 text-secondary"></i>';
+                    itemDiv.innerHTML = `<div>${iconHtml}<strong>${item.name}</strong></div><span class="text-muted small">${item.subtitle}</span>`;
+                    itemDiv.addEventListener('mousedown', function(e) {
+                        e.preventDefault();
                         e.stopPropagation();
                         input.value = item.name;
+                        isExplicitlyChosen = true;
                         resultsDiv.style.display = 'none';
                     });
                     resultsDiv.appendChild(itemDiv);
                 });
 
-                if (localMatches.length > 0) {
-                    resultsDiv.style.display = 'block';
+                resultsDiv.style.display = 'block';
+            }
+
+            function autocompleteIfNeeded() {
+                const rawVal = input.value.trim();
+                if (!rawVal || isExplicitlyChosen) return;
+                if (currentMatches.length > 0) {
+                    input.value = currentMatches[0].name;
+                    isExplicitlyChosen = true;
+                } else {
+                    const local = getRankedLocalCities(rawVal);
+                    if (local.length > 0) {
+                        input.value = local[0].name;
+                        isExplicitlyChosen = true;
+                    }
                 }
+                resultsDiv.style.display = 'none';
+            }
+
+            input.addEventListener('input', function() {
+                clearTimeout(debounceTimer);
+                isExplicitlyChosen = false;
+                const queryRaw = this.value.trim();
+                const queryNorm = normalizeText(queryRaw);
+
+                if (queryNorm.length < 1) {
+                    currentMatches = [];
+                    resultsDiv.style.display = 'none';
+                    resultsDiv.innerHTML = '';
+                    return;
+                }
+
+                const localMatches = getRankedLocalCities(queryRaw);
+                const addedNames = new Set(localMatches.map(c => normalizeText(c.name)));
+                renderDropdown(localMatches);
 
                 if (queryNorm.length >= 2) {
                     debounceTimer = setTimeout(() => {
                         fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(queryRaw)}&bbox=20.2,43.6,29.7,48.3&limit=10`)
                             .then(res => res.json())
                             .then(data => {
-                                if (data && data.features && data.features.length > 0) {
-                                    data.features.forEach(feat => {
-                                        const props = feat.properties;
-                                        if (props.countrycode && props.countrycode.toLowerCase() !== 'ro') return;
-                                        
-                                        const cityName = props.name || props.city || props.town || props.village;
-                                        if (!cityName) return;
-
-                                        const cityNorm = normalizeText(cityName);
-                                        if (!addedNames.has(cityNorm)) {
-                                            addedNames.add(cityNorm);
-                                            const county = props.county || props.state || 'Románia';
-                                            const itemDiv = document.createElement('div');
-                                            itemDiv.className = 'autocomplete-item';
-                                            itemDiv.innerHTML = `<div><i class="bi bi-geo-alt me-2 text-secondary"></i><strong>${cityName}</strong></div><span class="text-muted small">${county}</span>`;
-                                            itemDiv.addEventListener('click', function(e) {
-                                                e.stopPropagation();
-                                                input.value = cityName;
-                                                resultsDiv.style.display = 'none';
-                                            });
-                                            resultsDiv.appendChild(itemDiv);
-                                        }
-                                    });
-                                    if (resultsDiv.children.length > 0) {
-                                        resultsDiv.style.display = 'block';
-                                    }
-                                }
+                                if (isExplicitlyChosen) return;
+                                const apiMatches = filterAndRankPhotonFeatures(data.features || [], queryRaw)
+                                    .filter(item => !addedNames.has(normalizeText(item.name)));
+                                renderDropdown([...localMatches, ...apiMatches]);
                             })
                             .catch(() => {});
-                    }, 100);
+                    }, 110);
                 }
+            });
+
+            input.addEventListener('keydown', function(e) {
+                const children = resultsDiv.querySelectorAll('.autocomplete-item');
+                if (resultsDiv.style.display === 'block' && children.length > 0) {
+                    if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        children.forEach(c => c.classList.remove('active'));
+                        activeIndex = (activeIndex + 1) % children.length;
+                        children[activeIndex].classList.add('active');
+                    } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        children.forEach(c => c.classList.remove('active'));
+                        activeIndex = (activeIndex - 1 + children.length) % children.length;
+                        children[activeIndex].classList.add('active');
+                    } else if (e.key === 'Enter' && activeIndex >= 0) {
+                        e.preventDefault();
+                        input.value = currentMatches[activeIndex].name;
+                        isExplicitlyChosen = true;
+                        resultsDiv.style.display = 'none';
+                    }
+                }
+            });
+
+            input.addEventListener('blur', function() {
+                setTimeout(autocompleteIfNeeded, 120);
             });
 
             document.addEventListener('click', function(e) {
@@ -453,10 +573,17 @@
                     resultsDiv.style.display = 'none';
                 }
             });
+
+            return { autocompleteIfNeeded };
         }
 
-        setupFastAutocomplete('from-input', 'from-results');
-        setupFastAutocomplete('to-input', 'to-results');
+        const fromAuto = setupSmartSearchAutocomplete('from-input', 'from-results');
+        const toAuto = setupSmartSearchAutocomplete('to-input', 'to-results');
+
+        document.getElementById('home-search-form').addEventListener('submit', function() {
+            fromAuto.autocompleteIfNeeded();
+            toAuto.autocompleteIfNeeded();
+        });
     </script>
 
     {% include '_notifications.html' %}

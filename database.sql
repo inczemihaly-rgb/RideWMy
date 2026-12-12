@@ -4,13 +4,15 @@ CREATE DATABASE IF NOT EXISTS ridewmy;
 -- 2. Kiválasztjuk használatra
 USE ridewmy;
 
--- 3. Users tábla (telefonszámmal kiegészítve)
+-- 3. Users tábla (telefonszámmal és fiók-helyreállítási adatokkal)
 CREATE TABLE IF NOT EXISTS users (
   user_id INT AUTO_INCREMENT PRIMARY KEY,
   full_name VARCHAR(50),
   email VARCHAR(100) UNIQUE,
   phone VARCHAR(20) DEFAULT NULL,
-  password_hash VARCHAR(255)
+  password_hash VARCHAR(255),
+  security_question VARCHAR(150) DEFAULT NULL,
+  security_answer_hash VARCHAR(255) DEFAULT NULL
 );
 
 -- 4. Cars tábla
@@ -40,6 +42,11 @@ CREATE TABLE IF NOT EXISTS trips (
   price_per_seat DECIMAL(10, 2),
   available_seats INT,
   estimated_arival_time DATETIME,
+  smoking_allowed TINYINT(1) DEFAULT 0,
+  luggage_size VARCHAR(20) DEFAULT 'small',
+  pets_allowed TINYINT(1) DEFAULT 0,
+  is_completed TINYINT(1) DEFAULT 0,
+  completion_notified TINYINT(1) DEFAULT 0,
   FOREIGN KEY (driver_id) REFERENCES users(user_id) ON DELETE CASCADE,
   FOREIGN KEY (car_id) REFERENCES cars(car_id) ON DELETE CASCADE
 );
@@ -68,5 +75,27 @@ CREATE TABLE IF NOT EXISTS reviuws (
   FOREIGN KEY (reviewer_id) REFERENCES users(user_id) ON DELETE CASCADE
 );
 
--- Ha már létezik a users tábla, ezzel add hozzá a phone oszlopot adatvesztés nélkül:
+-- 8. Notifications tábla
+CREATE TABLE IF NOT EXISTS notifications (
+  notification_id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT,
+  booking_id INT DEFAULT NULL,
+  trip_id INT DEFAULT NULL,
+  title VARCHAR(100),
+  message VARCHAR(255),
+  link VARCHAR(255) DEFAULT '/profile',
+  icon VARCHAR(50) DEFAULT 'bi-bell-fill',
+  is_read TINYINT(1) DEFAULT 0,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+
+-- Ha már létezik az adatbázis, ezekkel frissítheted adatvesztés nélkül:
 ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(20) DEFAULT NULL AFTER email;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS security_question VARCHAR(150) DEFAULT NULL AFTER password_hash;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS security_answer_hash VARCHAR(255) DEFAULT NULL AFTER security_question;
+ALTER TABLE trips ADD COLUMN IF NOT EXISTS smoking_allowed TINYINT(1) DEFAULT 0;
+ALTER TABLE trips ADD COLUMN IF NOT EXISTS luggage_size VARCHAR(20) DEFAULT 'small';
+ALTER TABLE trips ADD COLUMN IF NOT EXISTS pets_allowed TINYINT(1) DEFAULT 0;
+ALTER TABLE trips ADD COLUMN IF NOT EXISTS is_completed TINYINT(1) DEFAULT 0;
+ALTER TABLE trips ADD COLUMN IF NOT EXISTS completion_notified TINYINT(1) DEFAULT 0;
