@@ -312,7 +312,8 @@
                             </div>
                             <div class="col-6">
                                 <label class="form-label small fw-semibold text-secondary">Ár / fő (RON)</label>
-                                <input type="number" name="price_per_seat" class="form-control form-control-custom" min="1" value="{{ trip.price_per_seat | int }}" {% if trip.is_completed %}disabled{% endif %} required>
+                                {% set p_val = trip.price_per_seat | float if trip.price_per_seat is not none else 0 %}
+                                <input type="number" name="price_per_seat" class="form-control form-control-custom" min="1" step="0.01" value="{% if p_val == p_val | int %}{{ p_val | int }}{% else %}{{ '%.2f' % p_val }}{% endif %}" {% if trip.is_completed %}disabled{% endif %} required>
                             </div>
                         </div>
 
@@ -438,6 +439,10 @@
                                         </div>
                                     </div>
                                     {% endif %}
+                                {% elif trip.is_completed %}
+                                    <div class="text-muted" style="font-size: 0.78rem;">
+                                        Az utazás már lezárult, a függőben lévő jelentkezés nem hagyható jóvá.
+                                    </div>
                                 {% else %}
                                     <div class="text-muted mb-3" style="font-size: 0.78rem;">
                                         A jelentkezés a jóváhagyásodra vár.
@@ -516,6 +521,16 @@
         });
         {% endif %}
 
+        function safeHtml(str) {
+            if (typeof escapeHtml === 'function') return escapeHtml(str);
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
         const currentFromLat = {{ trip.start_latitude if trip.start_latitude is not none else 46.5425 }};
         const currentFromLng = {{ trip.start_longitude if trip.start_longitude is not none else 24.5575 }};
         const currentToLat = {{ trip.destination_latitude if trip.destination_latitude is not none else 46.7712 }};
@@ -537,8 +552,8 @@
         const fromLabel = {{ trip.start_city | tojson }};
         const toLabel = {{ trip.destination_city | tojson }};
 
-        L.marker([currentFromLat, currentFromLng]).addTo(manageMap).bindPopup(`<b>Indulás:</b> ${escapeHtml(fromLabel)}`);
-        L.marker([currentToLat, currentToLng]).addTo(manageMap).bindPopup(`<b>Érkezés:</b> ${escapeHtml(toLabel)}`);
+        L.marker([currentFromLat, currentFromLng]).addTo(manageMap).bindPopup(`<b>Indulás:</b> ${safeHtml(fromLabel)}`);
+        L.marker([currentToLat, currentToLng]).addTo(manageMap).bindPopup(`<b>Érkezés:</b> ${safeHtml(toLabel)}`);
 
         fetch(`https://router.project-osrm.org/route/v1/driving/${currentFromLng},${currentFromLat};${currentToLng},${currentToLat}?overview=full&geometries=geojson`)
             .then(res => res.json())

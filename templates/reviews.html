@@ -31,6 +31,16 @@
             transition: color 0.15s ease-in-out;
         }
 
+        .rating-stars .bi-star-fill {
+            transition: transform 0.12s ease, color 0.15s ease;
+        }
+
+        .rating-stars .bi-star-fill:hover,
+        .rating-stars .bi-star-fill:focus {
+            transform: scale(1.12);
+            outline: none;
+        }
+
         .rating-stars .bi-star-fill.active {
             color: #FFC107;
         }
@@ -74,7 +84,7 @@
             <p class="text-muted small mb-4">Milyen volt a közös utazásod?</p>
 
             {% if trips %}
-            <form action="/reviews" method="POST">
+            <form action="/reviews" method="POST" id="review-form">
                 {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
                 
                 <div class="mb-4 text-start">
@@ -86,22 +96,22 @@
                     </select>
                 </div>
 
-                <div class="rating-stars d-flex justify-content-center gap-2 mb-4" id="star-container">
-                    <i class="bi bi-star-fill active" data-value="1"></i>
-                    <i class="bi bi-star-fill active" data-value="2"></i>
-                    <i class="bi bi-star-fill active" data-value="3"></i>
-                    <i class="bi bi-star-fill active" data-value="4"></i>
-                    <i class="bi bi-star-fill active" data-value="5"></i>
+                <div class="rating-stars d-flex justify-content-center gap-2 mb-4" id="star-container" role="radiogroup" aria-label="Értékelés csillagokban">
+                    <i class="bi bi-star-fill active" data-value="1" role="radio" tabindex="0" aria-checked="false" aria-label="1 csillag"></i>
+                    <i class="bi bi-star-fill active" data-value="2" role="radio" tabindex="0" aria-checked="false" aria-label="2 csillag"></i>
+                    <i class="bi bi-star-fill active" data-value="3" role="radio" tabindex="0" aria-checked="false" aria-label="3 csillag"></i>
+                    <i class="bi bi-star-fill active" data-value="4" role="radio" tabindex="0" aria-checked="false" aria-label="4 csillag"></i>
+                    <i class="bi bi-star-fill active" data-value="5" role="radio" tabindex="0" aria-checked="true" aria-label="5 csillag"></i>
                 </div>
 
                 <input type="hidden" name="rating" id="rating-value" value="5">
 
                 <div class="mb-4 text-start">
                     <label class="form-label small fw-medium text-secondary">Megjegyzés (opcionális)</label>
-                    <textarea name="comment" class="form-control form-control-custom" rows="4" placeholder="Oszd meg a tapasztalataidat a többi utassal..."></textarea>
+                    <textarea name="comment" class="form-control form-control-custom" rows="4" placeholder="Oszd meg a tapasztalataidat a többi utassal...">{{ request.form.get('comment', '') }}</textarea>
                 </div>
 
-                <button type="submit" class="btn btn-purple w-100 fs-6">
+                <button type="submit" id="review-submit-btn" class="btn btn-purple w-100 fs-6">
                     Értékelés beküldése
                 </button>
             </form>
@@ -119,22 +129,69 @@
 
 {% block extra_js %}
     <script>
+        const starContainer = document.getElementById('star-container');
         const stars = document.querySelectorAll('#star-container .bi-star-fill');
         const ratingInput = document.getElementById('rating-value');
+        let currentRating = 5;
+
+        function paintStars(rating) {
+            stars.forEach((s, idx) => {
+                s.classList.toggle('active', idx < rating);
+            });
+        }
+
+        function setRating(val) {
+            currentRating = Math.min(5, Math.max(1, val));
+            if (ratingInput) ratingInput.value = currentRating;
+            stars.forEach((s, idx) => {
+                s.setAttribute('aria-checked', (idx + 1 === currentRating) ? 'true' : 'false');
+            });
+            paintStars(currentRating);
+        }
 
         stars.forEach(star => {
-            star.addEventListener('click', function() {
-                const selectedRating = parseInt(this.dataset.value, 10);
-                if (ratingInput) ratingInput.value = selectedRating;
+            star.addEventListener('mouseenter', function() {
+                paintStars(parseInt(this.dataset.value, 10));
+            });
 
-                stars.forEach((s, idx) => {
-                    if (idx < selectedRating) {
-                        s.classList.add('active');
-                    } else {
-                        s.classList.remove('active');
-                    }
-                });
+            star.addEventListener('click', function() {
+                setRating(parseInt(this.dataset.value, 10));
+            });
+
+            star.addEventListener('keydown', function(e) {
+                const val = parseInt(this.dataset.value, 10);
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setRating(val);
+                } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    const next = Math.min(5, val + 1);
+                    setRating(next);
+                    stars[next - 1].focus();
+                } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    const prev = Math.max(1, val - 1);
+                    setRating(prev);
+                    stars[prev - 1].focus();
+                }
             });
         });
+
+        if (starContainer) {
+            starContainer.addEventListener('mouseleave', function() {
+                paintStars(currentRating);
+            });
+        }
+
+        const reviewForm = document.getElementById('review-form');
+        if (reviewForm) {
+            reviewForm.addEventListener('submit', function() {
+                const btn = document.getElementById('review-submit-btn');
+                if (btn) {
+                    btn.disabled = true;
+                    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Küldés...';
+                }
+            });
+        }
     </script>
 {% endblock %}

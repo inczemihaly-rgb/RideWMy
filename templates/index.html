@@ -266,14 +266,14 @@
                 <div class="col-md-2">
                     <div class="figma-input-wrapper">
                         <i class="bi bi-calendar text-primary"></i>
-                        <input type="text" id="date-input" name="date" placeholder="Dátum" autocomplete="off" value="{{ request.args.get('date', '') }}" readonly>
+                        <input type="text" id="date-input" name="date" placeholder="Dátum" autocomplete="off" value="{{ request.args.get('date', '') }}" readonly title="Kattints a dátumválasztáshoz (Backspace/Delete: törlés)">
                     </div>
                 </div>
 
                 <div class="col-md-2">
                     <div class="figma-input-wrapper">
                         <i class="bi bi-people text-primary"></i>
-                        <input type="number" name="seats" min="1" max="8" placeholder="Utasok" value="{{ request.args.get('seats', '') }}">
+                        <input type="number" name="seats" min="1" max="8" step="1" placeholder="Utasok" value="{{ request.args.get('seats', '') }}">
                     </div>
                 </div>
 
@@ -287,7 +287,7 @@
 
         <div class="card card-custom p-0 mb-4 overflow-hidden">
             <div id="map-wrapper" class="map-wrapper">
-                <button id="toggle-expand-btn" class="btn btn-toggle-expand">
+                <button id="toggle-expand-btn" type="button" class="btn btn-toggle-expand">
                     <i class="bi bi-arrows-angle-expand me-1"></i> Nézet nagyítása
                 </button>
                 <div id="map"></div>
@@ -324,12 +324,13 @@
     <script>
         function safeEscapeHtml(str) {
             if (typeof escapeHtml === 'function') return escapeHtml(str);
-            return String(str || '').replace(/[&<>"']/g, function(ch) {
+            return String(str ?? '').replace(/[&<>"']/g, function(ch) {
                 return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
             });
         }
 
-        flatpickr("#date-input", {
+        const dateInputEl = document.getElementById('date-input');
+        const datePicker = flatpickr("#date-input", {
             dateFormat: "Y-m-d",
             locale: "hu",
             minDate: "today",
@@ -337,6 +338,16 @@
                 updateSearchLiveRoute();
             }
         });
+
+        if (dateInputEl) {
+            dateInputEl.addEventListener('keydown', function(e) {
+                if (e.key === 'Backspace' || e.key === 'Delete') {
+                    e.preventDefault();
+                    datePicker.clear();
+                    updateSearchLiveRoute();
+                }
+            });
+        }
 
         const currentUserId = {{ session.get('user_id') | tojson }};
         let currentRidesData = {{ rides | tojson if rides is defined else '[]' }};
@@ -348,6 +359,8 @@
 
         let activeCityMarkers = [];
         let currentActiveRouteElements = [];
+        let routeRequestSeq = 0;
+        let liveRouteSeq = 0;
 
         const mapWrapper = document.getElementById('map-wrapper');
         const dragHandle = document.getElementById('map-drag-handle');
@@ -408,15 +421,20 @@
             return ranked.length > 0 ? ranked[0] : null;
         }
 
+        function clearActiveRoute() {
+            currentActiveRouteElements.forEach(el => {
+                if (typeof el.off === 'function') {
+                    el.off('popupclose');
+                }
+                map.removeLayer(el);
+            });
+            currentActiveRouteElements = [];
+        }
+
         function clearAllMapElements() {
             activeCityMarkers.forEach(m => map.removeLayer(m));
             activeCityMarkers = [];
             clearActiveRoute();
-        }
-
-        function clearActiveRoute() {
-            currentActiveRouteElements.forEach(el => map.removeLayer(el));
-            currentActiveRouteElements = [];
         }
 
         function fitMapBoundsSmart(group) {
@@ -467,7 +485,7 @@
                         <div class="flex-grow-1" style="min-width: 0;">
                             <div class="d-flex align-items-center flex-wrap gap-2 mb-1 small text-muted">
                                 <span class="text-nowrap"><i class="bi bi-calendar-event text-primary me-1"></i><span class="fw-medium">${safeEscapeHtml(ride.startTime)}</span></span>
-                                <span class="fw-bold text-nowrap" style="color: var(--primary-purple);">(${escapeHtml(ride.startHour)} &rarr; ${escapeHtml(ride.endTime)})</span>
+                                <span class="fw-bold text-nowrap" style="color: var(--primary-purple);">(${safeEscapeHtml(ride.startHour)} &rarr; ${safeEscapeHtml(ride.endTime)})</span>
                                 ${carBadge}
                             </div>
                             <div class="fw-bold text-dark small mb-2 text-break">
@@ -505,6 +523,7 @@
         };
 
         function focusRideRoute(fLat, fLng, tLat, tLng, fromName, toName) {
+            const reqSeq = ++routeRequestSeq;
             clearAllMapElements();
 
             const filteredRides = currentRidesData.filter(r => r.from === fromName && r.to === toName);
@@ -527,6 +546,7 @@
             fetch(`https://router.project-osrm.org/route/v1/driving/${fLng},${fLat};${tLng},${tLat}?overview=full&geometries=geojson`)
                 .then(res => res.json())
                 .then(osrmData => {
+                    if (reqSeq !== routeRequestSeq) return;
                     let routeLayer;
                     if (osrmData.routes && osrmData.routes.length > 0) {
                         routeLayer = L.geoJSON(osrmData.routes[0].geometry, {
@@ -543,6 +563,7 @@
                     map.fitBounds(routeLayer.getBounds(), { padding: [50, 50], maxZoom: 9 });
                 })
                 .catch(() => {
+                    if (reqSeq !== routeRequestSeq) return;
                     const routeLayer = L.polyline([[fLat, fLng], [tLat, tLng]], {
                         color: '#635BFF', weight: 4, dashArray: '6, 8'
                     }).addTo(map);
@@ -554,6 +575,7 @@
         }
 
         function resetMapToDefault() {
+            routeRequestSeq++;
             clearActiveRoute();
             renderRides(currentRidesData);
         }
@@ -576,6 +598,7 @@
             const fromVal = document.getElementById('from-input').value.trim();
             const toVal = document.getElementById('to-input').value.trim();
             const dateVal = document.getElementById('date-input').value.trim();
+            const seq = ++liveRouteSeq;
 
             if (!fromVal || !toVal) {
                 document.getElementById('search-route-live-info').classList.add('d-none');
@@ -583,10 +606,12 @@
             }
 
             Promise.all([resolveCityCoords(fromVal), resolveCityCoords(toVal)]).then(([fCoords, tCoords]) => {
+                if (seq !== liveRouteSeq) return;
                 if (fCoords && tCoords) {
                     fetch(`https://router.project-osrm.org/route/v1/driving/${fCoords[0]},${fCoords[1]};${tCoords[0]},${tCoords[1]}?overview=false`)
                         .then(r => r.json())
                         .then(data => {
+                            if (seq !== liveRouteSeq) return;
                             if (data.routes && data.routes.length > 0) {
                                 const route = data.routes[0];
                                 const minutes = Math.round(route.duration / 60);
@@ -656,6 +681,7 @@
 
                 const popup = L.popup({ className: 'map-hover-popup', closeButton: false, offset: [0, -20] }).setContent(wrapper);
                 marker.on('mouseover', function() { this.bindPopup(popup).openPopup(); });
+                marker.on('click', function() { this.bindPopup(popup).openPopup(); });
                 activeCityMarkers.push(marker);
             });
 

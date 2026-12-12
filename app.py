@@ -3,12 +3,13 @@ import json
 import math
 import random
 import re
+import secrets
 import unicodedata
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta
-from flask import Flask, render_template, request, redirect, url_for, flash, session, jsonify
-from sqlalchemy import inspect, text, or_
+from flask import Flask, render_template, request, redirect, url_for, flash, session, jsonify, abort
+from sqlalchemy import inspect, text, or_, func
 from sqlalchemy.exc import IntegrityError
 from models import db, User, Car, Trip, Booking, Review, Notification
 
@@ -22,6 +23,36 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db.init_app(app)
 
 GEOCODE_EXECUTOR = ThreadPoolExecutor(max_workers=10)
+
+
+def get_csrf_token():
+    token = session.get('_csrf_token')
+    if not token:
+        token = secrets.token_hex(32)
+        session['_csrf_token'] = token
+    return token
+
+
+app.jinja_env.globals['csrf_token'] = get_csrf_token
+
+
+@app.before_request
+def protect_csrf():
+    if request.method in ('POST', 'PUT', 'DELETE', 'PATCH'):
+        # Nyilvános település-statisztika endpoint és AJAX hívások engedélyezése
+        if request.endpoint == 'api_track_city':
+            return
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return
+
+        expected_token = session.get('_csrf_token')
+        submitted_token = (
+            request.form.get('csrf_token')
+            or request.headers.get('X-CSRFToken')
+            or request.headers.get('X-CSRF-Token')
+        )
+        if not expected_token or not submitted_token or not secrets.compare_digest(expected_token, submitted_token):
+            abort(400, description="Érvénytelen vagy lejárt biztonsági token (CSRF). Frissítsd az oldalt és próbáld újra!")
 
 
 class CityStat(db.Model):
@@ -44,6 +75,17 @@ class CityStat(db.Model):
 DAYS_HU = ["hétfő", "kedd", "szerda", "csütörtök", "péntek", "szombat", "vasárnap"]
 MONTHS_HU = ["", "január", "február", "március", "április", "május", "június",
              "július", "augusztus", "szeptember", "október", "november", "december"]
+
+
+def format_price_ron(val):
+    """Formázza az árat: egész szám esetén tizedesjegy nélkül, különben 2 tizedessel."""
+    try:
+        num = round(float(val or 0), 2)
+    except (TypeError, ValueError):
+        return "0"
+    if num.is_integer():
+        return str(int(num))
+    return f"{num:.2f}"
 
 
 def normalize_city_key(text_val):
@@ -127,7 +169,6 @@ def find_existing_city_record(norm_name, county_label, lat=None, lng=None):
             c_county = c.norm_county or normalize_county_key(c.subtitle)
             if c_county == target_county:
                 return c
-        # Ha már létezik megyével ellátott rekord, de más megyében (pl. Toplița Harghita vs Hunedoara), ne írjuk felül!
         if any((c.norm_county or normalize_county_key(c.subtitle)) for c in candidates):
             return None
 
@@ -150,8 +191,6 @@ def ensure_schema_updates():
                 if 'norm_county' not in cs_cols:
                     conn.execute(text("ALTER TABLE city_stats ADD COLUMN norm_county VARCHAR(100) NULL"))
 
-                # Ha korábban UNIQUE index volt a norm_name oszlopon, lecseréljük sima indexre,
-                # hogy két különböző megyében lévő azonos nevű település (pl. Toplița) külön tárolható legyen.
                 has_non_unique_norm_idx = False
                 for idx in inspector.get_indexes('city_stats'):
                     cols = idx.get('column_names') or []
@@ -168,9 +207,6 @@ def ensure_schema_updates():
                         conn.execute(text("CREATE INDEX idx_city_stats_norm_name ON city_stats (norm_name)"))
                     except Exception:
                         pass
-
-                # Korábbi véletlen kattintásokból származó torz search_count nullázása és duplikátumok takarítása
-                conn.execute(text("UPDATE city_stats SET search_count = 0 WHERE use_count = 0"))
 
             if 'users' in tables:
                 user_cols = [col['name'] for col in inspector.get_columns('users')]
@@ -212,7 +248,6 @@ def cleanup_and_sync_city_stats():
             if r.norm_county != nc:
                 r.norm_county = nc
 
-        # Ha van olyan rekord, aminek nincs name_hu-ja, de egy másik rekordnak ugyanaz a norm_name a name_hu-ja 5 km-en belül, összevonjuk
         bilingual_rows = [r for r in all_rows if r.name_hu and normalize_city_key(r.name_hu) != r.norm_name]
         for r in list(all_rows):
             if r.name_hu:
@@ -221,6 +256,7 @@ def cleanup_and_sync_city_stats():
                 if br.id != r.id and normalize_city_key(br.name_hu) == r.norm_name:
                     if haversine_km(float(r.lat), float(r.lng), float(br.lat), float(br.lng)) <= 5.0:
                         br.use_count = (br.use_count or 0) + (r.use_count or 0)
+                        br.search_count = (br.search_count or 0) + (r.search_count or 0)
                         db.session.delete(r)
                         break
 
@@ -270,7 +306,7 @@ with app.app_context():
 
 
 def track_city_activity(name, lat=None, lng=None, subtitle="Románia", is_ride_creation=False, name_hu=None, commit=True):
-    """Növeli a város népszerűségét kizárólag valódi hirdetésfeladáskor vagy keresés indításakor."""
+    """Növeli a város népszerűségét valódi hirdetésfeladáskor vagy keresés indításakor."""
     if not name or not name.strip():
         return
     clean_name = name.strip()
@@ -367,23 +403,23 @@ def get_driver_rating_info(driver_id):
         driver_trips = Trip.query.filter_by(driver_id=driver_id).all()
         driver_trip_ids = [t.trip_id for t in driver_trips]
         if not driver_trip_ids:
-            return "5.0", 0, "5.0 (0)"
+            return "Új", 0, "Új (0)"
 
         bookings_for_driver = Booking.query.filter(Booking.trip_id.in_(driver_trip_ids)).all()
         booking_ids = [b.booking_id for b in bookings_for_driver]
         if not booking_ids:
-            return "5.0", 0, "5.0 (0)"
+            return "Új", 0, "Új (0)"
 
         user_reviews = Review.query.filter(Review.booking_id.in_(booking_ids)).all()
         count = len(user_reviews)
         if count == 0:
-            return "5.0", 0, "5.0 (0)"
+            return "Új", 0, "Új (0)"
 
         avg_val = sum((r.rating or 0) for r in user_reviews) / count
         avg_str = f"{avg_val:.1f}"
         return avg_str, count, f"{avg_str} ({count})"
     except Exception:
-        return "5.0", 0, "5.0 (0)"
+        return "Új", 0, "Új (0)"
 
 
 def check_and_notify_completed_trips(user_id):
@@ -505,6 +541,7 @@ def inject_pending_notifications():
             show_popup = False
 
     return dict(
+        csrf_token=get_csrf_token,
         pending_requests_count=pending_count,
         unread_notifications=unread_notifs_data,
         unread_notifications_count=len(unread_notifs_data),
@@ -689,7 +726,6 @@ def fetch_and_cache_geocoded_cities(query_raw, limit=15):
         GEOCODE_EXECUTOR.submit(_query_open_meteo_ro, q_clean, 'ro'),
         GEOCODE_EXECUTOR.submit(_query_photon_settlements, q_clean),
     ]
-    # Ha szóközös/kötőjeles a keresés (pl. "tusnad furdo"), egybeírva is lekérjük ("tusnadfurdo")
     if ' ' in q_norm or '-' in q_norm:
         futures.append(GEOCODE_EXECUTOR.submit(_query_open_meteo_ro, q_comp, 'hu'))
 
@@ -708,7 +744,6 @@ def fetch_and_cache_geocoded_cities(query_raw, limit=15):
                 except Exception:
                     pass
 
-    # Egyesítjük a ugyanarra a településre mutató magyar és román találatokat (geonames_id / osm_uid / 4.5 km közelség)
     merged_places = []
     for cand in raw_candidates:
         c_ro = cand.get("name_ro")
@@ -772,8 +807,6 @@ def fetch_and_cache_geocoded_cities(query_raw, limit=15):
                 "raw_names": list(cand.get("raw_names", []))
             })
 
-    # Azokat a találatokat, amelyek csak magyar névvel érkeztek (pl. "csik" -> "Csíkszereda"),
-    # 100 ms alatt párosítjuk a hivatalos román névvel (DB-ből vagy Photon reverse geocodingból).
     merged_places.sort(key=lambda x: (-x["importance"], x["rank_idx"]))
     rev_tasks = {}
     for mp in merged_places[:6]:
@@ -924,7 +957,6 @@ def resolve_romanian_city(city_name):
     if not comp:
         return None
 
-    # 1. Pontos egyezés a kanonikus névvel az adatbázisban (fontosság szerint rendezve)
     exact = (
         CityStat.query
         .filter_by(norm_name=norm)
@@ -934,7 +966,6 @@ def resolve_romanian_city(city_name):
     if exact:
         return (exact.name, float(exact.lat), float(exact.lng))
 
-    # 2. Pontos egyezés a tárolt magyar/szóköz-független nevek között
     alias_exact = (
         CityStat.query
         .filter(or_(
@@ -947,7 +978,6 @@ def resolve_romanian_city(city_name):
     if alias_exact:
         return (alias_exact.name, float(alias_exact.lat), float(alias_exact.lng))
 
-    # 3. Élő kétnyelvű térképes keresés és mentés az adatbázisba
     discovered = fetch_and_cache_geocoded_cities(city_name, limit=10)
     if discovered:
         best = discovered[0]
@@ -1033,7 +1063,6 @@ def api_cities():
             "_rank": rank_score
         })
 
-    # Élő térképes lekérdezés, ha kevés a helyi találat vagy hiányzik a megye/fontossági adat
     has_strong_bilingual_hit = any(item["_rank"] >= 800 and item["importance"] > 0 for item in results)
     if len(q_comp) >= 2 and (not has_strong_bilingual_hit or len(results) < 6):
         extra = fetch_and_cache_geocoded_cities(q_raw, limit=15)
@@ -1091,7 +1120,7 @@ def calculate_route_info(f_lat, f_lng, t_lat, t_lng):
     try:
         url = f"https://router.project-osrm.org/route/v1/driving/{key[1]},{key[0]};{key[3]},{key[2]}?overview=false"
         req = urllib.request.Request(url, headers={'User-Agent': 'RideWmyCarpool/1.0'})
-        with urllib.request.urlopen(req, timeout=2.5) as resp:
+        with urllib.request.urlopen(req, timeout=1.5) as resp:
             data = json.loads(resp.read().decode())
             if data.get('routes'):
                 route = data['routes'][0]
@@ -1107,6 +1136,35 @@ def calculate_route_info(f_lat, f_lng, t_lat, t_lng):
     dur_mins = max(5, int(round((dist_km / 65.0) * 60)))
     ROUTE_CACHE[key] = (dur_mins, dist_km)
     return dur_mins, dist_km
+
+
+def prewarm_route_cache(trips):
+    """Párhuzamosan lekéri a még nem cache-elt útvonalakat, hogy a listaoldalak ne lassuljanak be."""
+    uncached_coords = set()
+    for trip in trips:
+        f_lat = float(trip.start_latitude) if trip.start_latitude else 46.5425
+        f_lng = float(trip.start_longitude) if trip.start_longitude else 24.5575
+        t_lat = float(trip.destination_latitude) if trip.destination_latitude else 46.7712
+        t_lng = float(trip.destination_longitude) if trip.destination_longitude else 23.6236
+        key = (round(f_lat, 4), round(f_lng, 4), round(t_lat, 4), round(t_lng, 4))
+        if key not in ROUTE_CACHE:
+            uncached_coords.add(key)
+
+    if not uncached_coords:
+        return
+
+    futures = [
+        GEOCODE_EXECUTOR.submit(calculate_route_info, k[0], k[1], k[2], k[3])
+        for k in list(uncached_coords)[:15]
+    ]
+    try:
+        for fut in as_completed(futures, timeout=1.5):
+            try:
+                fut.result()
+            except Exception:
+                pass
+    except Exception:
+        pass
 
 
 def get_trip_timing(trip):
@@ -1133,6 +1191,7 @@ def get_trip_timing(trip):
 
 
 def get_rides_data_list(trips):
+    prewarm_route_cache(trips)
     rides_data = []
     rating_cache = {}
     for trip in trips:
@@ -1152,7 +1211,7 @@ def get_rides_data_list(trips):
             "fromLng": float(trip.start_longitude) if trip.start_longitude else 24.5575,
             "toLat": float(trip.destination_latitude) if trip.destination_latitude else 46.7712,
             "toLng": float(trip.destination_longitude) if trip.destination_longitude else 23.6236,
-            "price": f"{trip.price_per_seat:.2f} RON",
+            "price": f"{format_price_ron(trip.price_per_seat)} RON",
             "seats": f"{trip.available_seats} szabad hely",
             "startTime": trip.departure_time.strftime('%Y. %m. %d.') if trip.departure_time else "2026. 10. 25.",
             "startHour": start_hour,
@@ -1318,6 +1377,9 @@ def profile():
 
     now = datetime.now()
     user_bookings = Booking.query.filter_by(pasinger_id=current_user_id).all()
+    all_related_trips = [b.trip for b in user_bookings if b.trip] + driver_trips
+    prewarm_route_cache(all_related_trips)
+
     upcoming_bookings = []
     past_bookings = []
 
@@ -1326,8 +1388,8 @@ def profile():
             continue
         t = b.trip
         start_hour, end_hour, _, distance_str, dist_km = get_trip_timing(t)
-        price_per_seat = int(t.price_per_seat or 0)
-        total_price = int((t.price_per_seat or 0) * (b.seats_bookd or 0))
+        price_per_seat_num = round(float(t.price_per_seat or 0), 2)
+        total_price_num = round(price_per_seat_num * (b.seats_bookd or 0), 2)
         dep_ts = int(t.departure_time.timestamp()) if t.departure_time else 9999999999
         can_edit_booking = (not bool(t.is_completed)) and (not t.departure_time or (t.departure_time - now) > timedelta(hours=24))
         max_selectable_seats = (b.seats_bookd or 0) + (t.available_seats or 0)
@@ -1346,9 +1408,9 @@ def profile():
             "booked_seats": b.seats_bookd,
             "max_selectable_seats": max_selectable_seats,
             "can_edit_booking": can_edit_booking,
-            "price_per_seat": price_per_seat,
-            "total_price": total_price,
-            "price_val": total_price,
+            "price_per_seat": format_price_ron(price_per_seat_num),
+            "total_price": format_price_ron(total_price_num),
+            "price_val": total_price_num,
             "distance_str": distance_str,
             "distance_km": dist_km,
             "dep_timestamp": dep_ts
@@ -1384,14 +1446,14 @@ def profile():
                     "date_str": format_date_hu(t.departure_time),
                     "start_hour": start_hour,
                     "seats": tb.seats_bookd,
-                    "total_price": int((t.price_per_seat or 0) * tb.seats_bookd)
+                    "total_price": format_price_ron(float(t.price_per_seat or 0) * tb.seats_bookd)
                 })
             else:
                 confirmed_count += 1
 
         dep_ts = int(t.departure_time.timestamp()) if t.departure_time else 9999999999
         has_started = bool(not t.departure_time or now >= t.departure_time)
-        price_val = int(t.price_per_seat) if t.price_per_seat else 0
+        price_val = round(float(t.price_per_seat), 2) if t.price_per_seat else 0
 
         my_trips.append({
             "trip_id": t.trip_id,
@@ -1402,7 +1464,7 @@ def profile():
             "to_city": t.destination_city or "Úticél",
             "available_seats": t.available_seats,
             "booked_seats": total_booked_seats,
-            "price_per_seat": price_val,
+            "price_per_seat": format_price_ron(price_val),
             "price_val": price_val,
             "distance_str": distance_str,
             "distance_km": dist_km,
@@ -1508,11 +1570,12 @@ def delete_profile():
     if 'user_id' not in session:
         return redirect(url_for('login'))
 
+    now = datetime.now()
     user = db.session.get(User, session['user_id'])
     if user:
         for b in user.bookings:
-            if b.trip:
-                b.trip.available_seats += b.seats_bookd
+            if b.trip and not b.trip.is_completed and (not b.trip.departure_time or b.trip.departure_time > now):
+                b.trip.available_seats += (b.seats_bookd or 0)
         db.session.delete(user)
         db.session.commit()
 
@@ -1613,7 +1676,7 @@ def manage_ride(trip_id):
 
         try:
             if price_str:
-                trip.price_per_seat = max(1.0, float(price_str))
+                trip.price_per_seat = max(1.0, round(float(price_str), 2))
         except ValueError:
             pass
 
@@ -1626,9 +1689,9 @@ def manage_ride(trip_id):
             changes.append(
                 f"Indulási idő: {old_dep.strftime('%Y. %m. %d. %H:%M')} → {trip.departure_time.strftime('%Y. %m. %d. %H:%M')}"
             )
-        if abs(float(trip.price_per_seat or 0) - old_price) > 0.01:
+        if abs(float(trip.price_per_seat or 0) - old_price) > 0.005:
             changes.append(
-                f"Ár: {int(round(old_price))} RON → {int(round(float(trip.price_per_seat)))} RON"
+                f"Ár: {format_price_ron(old_price)} RON → {format_price_ron(trip.price_per_seat)} RON"
             )
         if new_smoking != old_smoking:
             old_s_txt = "Megengedett" if old_smoking else "Nem dohányzó"
@@ -1980,6 +2043,7 @@ def update_booking(booking_id):
     return redirect(url_for('profile'))
 
 
+# --- FOGLALÁS LEMONDÁSA (24 ÓRÁS ÉS TELJESÍTÉSI KORLÁTTAL) ---
 @app.route('/cancel-booking/<int:booking_id>', methods=['POST'])
 def cancel_booking(booking_id):
     if 'user_id' not in session:
@@ -1987,16 +2051,28 @@ def cancel_booking(booking_id):
 
     booking = db.session.get(Booking, booking_id)
     if booking and booking.pasinger_id == session['user_id']:
-        if booking.trip:
-            booking.trip.available_seats += booking.seats_bookd
-            Notification.query.filter_by(user_id=booking.trip.driver_id, booking_id=booking_id, is_read=False).update({"is_read": True})
+        trip = booking.trip
+        now = datetime.now()
+
+        if trip:
+            if trip.is_completed or (trip.departure_time and trip.departure_time <= now):
+                flash("A már elindult vagy teljesített utazás foglalása nem mondható le!", "warning")
+                return redirect(url_for('profile'))
+
+            if trip.departure_time and (trip.departure_time - now) <= timedelta(hours=24):
+                flash("Indulás előtt 24 órával a foglalás már nem mondható le!", "warning")
+                return redirect(url_for('profile'))
+
+            trip.available_seats += (booking.seats_bookd or 0)
+            Notification.query.filter_by(user_id=trip.driver_id, booking_id=booking_id, is_read=False).update({"is_read": True})
             create_notification(
-                booking.trip.driver_id,
+                trip.driver_id,
                 "Foglalás lemondva",
-                f"{session.get('user_name', 'Egy utas')} lemondta a foglalását a(z) {booking.trip.start_city} → {booking.trip.destination_city} utadról.",
+                f"{session.get('user_name', 'Egy utas')} lemondta a foglalását a(z) {trip.start_city} → {trip.destination_city} utadról.",
                 link=f"/manage-ride/{booking.trip_id}",
                 icon="bi-calendar-x-fill"
             )
+
         db.session.delete(booking)
         db.session.commit()
         session.pop('seen_notif_sig', None)
@@ -2029,7 +2105,7 @@ def delete_trip(trip_id):
     return redirect(url_for('profile', tab='hosted'))
 
 
-# --- ÉRTÉKELÉSEK ---
+# --- ÉRTÉKELÉSEK (CSAK VALÓDI, JÓVÁHAGYOTT ÉS LEZAJLOTT FOGLALÁSRA) ---
 @app.route('/reviews', methods=['GET', 'POST'])
 def reviews():
     if 'user_id' not in session:
@@ -2042,13 +2118,10 @@ def reviews():
     if request.method == 'POST':
         try:
             trip_id = int(request.form.get('trip_id', 0))
-        except (TypeError, ValueError):
-            trip_id = 0
-
-        try:
             rating_val = max(1, min(5, int(request.form.get('rating', 5))))
         except (TypeError, ValueError):
-            rating_val = 5
+            flash("Érvénytelen értékelési adatok.", "danger")
+            return redirect(url_for('reviews'))
 
         comment = request.form.get('comment', '').strip()
         trip = db.session.get(Trip, trip_id)
@@ -2061,12 +2134,24 @@ def reviews():
             flash("A saját meghirdetett utadat nem értékelheted!", "warning")
             return redirect(url_for('profile'))
 
-        booking = Booking.query.filter_by(trip_id=trip_id, pasinger_id=current_user_id).first()
+        booking = Booking.query.filter_by(
+            trip_id=trip_id,
+            pasinger_id=current_user_id,
+            booking_status=True
+        ).first()
 
-        if not booking:
-            booking = Booking(trip_id=trip_id, pasinger_id=current_user_id, seats_bookd=1, booking_status=True)
-            db.session.add(booking)
-            db.session.commit()
+        is_finished = bool(trip.is_completed) or (trip.departure_time and trip.departure_time <= now)
+        if not booking or not is_finished:
+            flash("Csak olyan lezajlott utazást értékelhetsz, amelyre jóváhagyott foglalásod volt!", "warning")
+            return redirect(url_for('profile'))
+
+        existing_review = Review.query.filter_by(
+            booking_id=booking.booking_id,
+            reviewer_id=current_user_id
+        ).first()
+        if existing_review:
+            flash("Ezt az utazást már korábban értékelted.", "info")
+            return redirect(url_for('profile', tab='past'))
 
         new_review = Review(
             booking_id=booking.booking_id,
@@ -2080,32 +2165,25 @@ def reviews():
         return redirect(url_for('profile', tab='past'))
 
     selected_trip_id = request.args.get('trip_id', type=int)
-    user_bookings = Booking.query.filter_by(pasinger_id=current_user_id).all()
+    user_bookings = Booking.query.filter_by(pasinger_id=current_user_id, booking_status=True).all()
     trips_to_review = []
     seen_trip_ids = set()
 
-    if user_bookings:
-        for b in user_bookings:
-            if not b.trip or b.trip.driver_id == current_user_id or b.trip.trip_id in seen_trip_ids:
-                continue
-            is_past_or_done = bool(b.trip.is_completed) or (b.trip.departure_time and b.trip.departure_time <= now)
-            if is_past_or_done or (selected_trip_id and b.trip.trip_id == selected_trip_id):
-                seen_trip_ids.add(b.trip.trip_id)
-                driver_name = b.trip.driver.full_name if hasattr(b.trip.driver, 'full_name') else getattr(b.trip.driver, 'name', 'Sofőr')
-                trips_to_review.append({
-                    "trip_id": b.trip.trip_id,
-                    "label": f"{b.trip.start_city} → {b.trip.destination_city} ({driver_name})"
-                })
-
-    if selected_trip_id and selected_trip_id not in seen_trip_ids:
-        extra_trip = db.session.get(Trip, selected_trip_id)
-        if extra_trip and extra_trip.driver_id != current_user_id:
-            seen_trip_ids.add(extra_trip.trip_id)
-            driver_name = extra_trip.driver.full_name if hasattr(extra_trip.driver, 'full_name') else getattr(extra_trip.driver, 'name', 'Sofőr')
-            trips_to_review.insert(0, {
-                "trip_id": extra_trip.trip_id,
-                "label": f"{extra_trip.start_city} → {extra_trip.destination_city} ({driver_name})"
-            })
+    for b in user_bookings:
+        if not b.trip or b.trip.driver_id == current_user_id or b.trip.trip_id in seen_trip_ids:
+            continue
+        is_past_or_done = bool(b.trip.is_completed) or (b.trip.departure_time and b.trip.departure_time <= now)
+        if not is_past_or_done:
+            continue
+        already_reviewed = Review.query.filter_by(booking_id=b.booking_id, reviewer_id=current_user_id).first()
+        if already_reviewed:
+            continue
+        seen_trip_ids.add(b.trip.trip_id)
+        driver_name = b.trip.driver.full_name if hasattr(b.trip.driver, 'full_name') else getattr(b.trip.driver, 'name', 'Sofőr')
+        trips_to_review.append({
+            "trip_id": b.trip.trip_id,
+            "label": f"{b.trip.start_city} → {b.trip.destination_city} ({driver_name})"
+        })
 
     return render_template('reviews.html', trips=trips_to_review, selected_trip_id=selected_trip_id)
 
@@ -2133,6 +2211,7 @@ def ride_details(trip_id):
 
     is_own_ride = bool(current_user_id and current_user_id == trip.driver_id)
     booking_state = "none"
+    existing_seats = 0
     if current_user_id and not is_own_ride:
         user_booking = Booking.query.filter_by(
             trip_id=trip.trip_id,
@@ -2140,6 +2219,7 @@ def ride_details(trip_id):
         ).first()
         if user_booking:
             booking_state = "confirmed" if user_booking.booking_status else "pending"
+            existing_seats = user_booking.seats_bookd or 0
 
     can_view_contact = (booking_state == "confirmed") or is_own_ride
     driver_phone = (trip.driver.phone or "Nincs megadva") if (can_view_contact and trip.driver) else None
@@ -2152,12 +2232,15 @@ def ride_details(trip_id):
     }
     luggage_icon, luggage_label = luggage_map.get(trip.luggage_size or 'small', ("bi-bag", "Kisméretű csomagok"))
 
+    price_num = round(float(trip.price_per_seat or 0), 2)
+
     ride_detail = {
         "id": trip.trip_id,
         "driver_id": trip.driver_id,
         "is_own_ride": is_own_ride,
         "is_logged_in": bool(current_user_id),
         "booking_state": booking_state,
+        "existing_seats": existing_seats,
         "can_view_contact": can_view_contact,
         "driver_phone": driver_phone,
         "driver_email": driver_email,
@@ -2175,7 +2258,8 @@ def ride_details(trip_id):
         "duration": duration_str,
         "distance": distance_str,
         "car": car_name,
-        "price_num": int(trip.price_per_seat),
+        "price_num": price_num,
+        "price_display": format_price_ron(price_num),
         "available_seats": trip.available_seats,
         "is_completed": bool(trip.is_completed),
         "smoking_allowed": bool(trip.smoking_allowed),
@@ -2187,7 +2271,7 @@ def ride_details(trip_id):
     return render_template('ride_details.html', ride=ride_detail, user=current_user)
 
 
-# --- FOGLALÁS VÉGREHAJTÁSA (EGY UTAS = EGY FOGLALÁS REKORD) ---
+# --- FOGLALÁS VÉGREHAJTÁSA (SORZÁROLÁSSAL TÚLFOGLALÁS ELLEN) ---
 @app.route('/book-ride', methods=['POST'])
 def book_ride():
     if 'user_id' not in session:
@@ -2203,19 +2287,22 @@ def book_ride():
 
     passenger_id = session['user_id']
 
-    trip = db.session.get(Trip, trip_id)
+    trip = db.session.query(Trip).filter_by(trip_id=trip_id).with_for_update().first()
     if not trip:
+        db.session.rollback()
         return redirect(url_for('search'))
 
     if trip.driver_id == passenger_id:
+        db.session.rollback()
         flash("A saját meghirdetett utadat nem foglalhatod le!", "warning")
         return redirect(url_for('manage_ride', trip_id=trip_id))
 
     if trip.is_completed or (trip.departure_time and trip.departure_time <= datetime.now()):
+        db.session.rollback()
         flash("Erre az utazásra már nem lehet foglalni.", "warning")
         return redirect(url_for('ride_details', trip_id=trip_id))
 
-    if trip.available_seats >= seats_requested:
+    if (trip.available_seats or 0) >= seats_requested:
         trip.available_seats -= seats_requested
 
         existing_booking = Booking.query.filter_by(
@@ -2277,6 +2364,7 @@ def book_ride():
             db.session.commit()
             flash("Foglalási igény elküldve! A sofőr jóváhagyása után válik megerősítetté.", "success")
     else:
+        db.session.rollback()
         flash("Nincs elegendő szabad hely erre az útra.", "danger")
 
     return redirect(url_for('ride_details', trip_id=trip_id))
@@ -2392,6 +2480,9 @@ def create_ride():
             existing_car = Car.query.filter_by(plate_num=plate_num).first()
 
             if existing_car:
+                if existing_car.owner_id != current_user_id:
+                    flash("Ez a rendszám már egy másik felhasználóhoz van rögzítve!", "danger")
+                    return render_template('create_ride.html', cars=user_cars)
                 car_id = existing_car.car_id
             else:
                 new_car = Car(
@@ -2408,11 +2499,11 @@ def create_ride():
                     car_id = new_car.car_id
                 except IntegrityError:
                     db.session.rollback()
-                    fallback_car = Car.query.filter_by(plate_num=plate_num).first()
+                    fallback_car = Car.query.filter_by(plate_num=plate_num, owner_id=current_user_id).first()
                     if fallback_car:
                         car_id = fallback_car.car_id
                     else:
-                        flash("Hiba történt az autó rögzítésekor.", "danger")
+                        flash("Hiba: Ez a rendszám már foglalt!", "danger")
                         return render_template('create_ride.html', cars=user_cars)
         else:
             try:
@@ -2422,7 +2513,7 @@ def create_ride():
             car_id = selected_car.car_id if selected_car else user_cars[0].car_id
 
         try:
-            price_val = max(1.0, float(price)) if price else 1.0
+            price_val = max(1.0, round(float(price), 2)) if price else 1.0
         except (TypeError, ValueError):
             price_val = 1.0
 
@@ -2462,10 +2553,10 @@ def create_ride():
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
-        email = request.form.get('email', '').strip()
+        email = request.form.get('email', '').strip().lower()
         password = request.form.get('password', '')
 
-        user = User.query.filter_by(email=email).first()
+        user = User.query.filter(func.lower(User.email) == email).first()
 
         is_valid = False
         if user:
@@ -2487,12 +2578,12 @@ def login():
 @app.route('/forgot-password/question', methods=['POST'])
 def forgot_password_question():
     data = request.get_json(silent=True) or request.form
-    email = (data.get('email') or '').strip()
+    email = (data.get('email') or '').strip().lower()
 
     if not email:
         return jsonify({"status": "error", "message": "Kérjük, add meg az e-mail címedet!"}), 400
 
-    user = User.query.filter_by(email=email).first()
+    user = User.query.filter(func.lower(User.email) == email).first()
     if not user:
         return jsonify({"status": "error", "message": "Ezzel az e-mail címmel nem található regisztrált fiók."}), 404
 
@@ -2512,7 +2603,7 @@ def forgot_password_question():
 @app.route('/forgot-password/reset', methods=['POST'])
 def forgot_password_reset():
     data = request.get_json(silent=True) or request.form
-    email = (data.get('email') or '').strip()
+    email = (data.get('email') or '').strip().lower()
     security_answer = data.get('security_answer') or ''
     new_password = data.get('new_password') or ''
     confirm_password = data.get('confirm_password') or ''
@@ -2520,7 +2611,7 @@ def forgot_password_reset():
     if not email or not security_answer or not new_password:
         return jsonify({"status": "error", "message": "Minden mező kitöltése kötelező!"}), 400
 
-    user = User.query.filter_by(email=email).first()
+    user = User.query.filter(func.lower(User.email) == email).first()
     if not user:
         return jsonify({"status": "error", "message": "A felhasználói fiók nem található."}), 404
 
@@ -2549,7 +2640,7 @@ def forgot_password_reset():
 def register():
     if request.method == 'POST':
         full_name = format_full_name(request.form.get('full_name', '').strip())
-        email = request.form.get('email', '').strip()
+        email = request.form.get('email', '').strip().lower()
         phone = request.form.get('phone', '').strip() or None
         password = request.form.get('password', '')
         security_question = request.form.get('security_question', '').strip()
@@ -2568,7 +2659,7 @@ def register():
             flash(err_msg, "danger")
             return render_template('register.html')
 
-        existing_user = User.query.filter_by(email=email).first()
+        existing_user = User.query.filter(func.lower(User.email) == email).first()
         if existing_user:
             flash("Ezzel az e-mail címmel már létezik fiók!", "warning")
             return render_template('register.html')

@@ -20,7 +20,7 @@
                 {% if unread_notifications %}
                     <div class="d-flex flex-column gap-2" id="notif-items-container">
                         {% for notif in unread_notifications %}
-                        <div id="notif-card-{{ notif.id }}" onclick="markSingleNotifRead('{{ notif.id }}')" class="p-3 rounded-3 border bg-light-subtle" style="cursor: pointer; transition: all 0.15s; border-left: 4px solid #635BFF !important;">
+                        <div id="notif-card-{{ notif.id }}" onclick="markSingleNotifRead('{{ notif.id }}')" class="p-3 rounded-3 border bg-light-subtle" style="cursor: pointer; transition: all 0.15s; border-left: 4px solid #635BFF;">
                             <div class="d-flex align-items-start gap-2">
                                 <div class="mt-1" style="color: #635BFF;">
                                     <i class="bi {{ notif.icon }} fs-5"></i>
@@ -35,7 +35,7 @@
                                     </div>
 
                                     {% if notif.booking_pending and notif.booking_id %}
-                                    <div id="notif-actions-{{ notif.booking_id }}" class="d-flex gap-2 mt-2 pt-2 border-top" onclick="event.stopPropagation();">
+                                    <div id="notif-actions-{{ notif.id }}" class="d-flex gap-2 mt-2 pt-2 border-top" onclick="event.stopPropagation();">
                                         <button type="button" onclick="handleNotifBookingAction({{ notif.booking_id }}, 'accept', '{{ notif.id }}')" class="btn btn-sm px-3 py-1 fw-semibold text-white rounded-3" style="background-color: #635BFF; font-size: 0.78rem;">
                                             <i class="bi bi-check-lg me-1"></i>Elfogadás
                                         </button>
@@ -44,7 +44,7 @@
                                         </button>
                                     </div>
                                     {% elif notif.trip_can_complete and notif.trip_id %}
-                                    <div id="notif-complete-actions-{{ notif.trip_id }}" class="d-flex gap-2 mt-2 pt-2 border-top" onclick="event.stopPropagation();">
+                                    <div id="notif-complete-actions-{{ notif.id }}" class="d-flex gap-2 mt-2 pt-2 border-top" onclick="event.stopPropagation();">
                                         <button type="button" onclick="handleNotifCompleteTrip({{ notif.trip_id }}, '{{ notif.id }}')" class="btn btn-sm px-3 py-1 fw-semibold text-white rounded-3" style="background-color: #16A34A; font-size: 0.78rem;">
                                             <i class="bi bi-check-circle me-1"></i>Igen, végeztem
                                         </button>
@@ -76,7 +76,7 @@
                     Bezárás
                 </button>
                 {% if unread_notifications %}
-                <button type="button" onclick="markAllNotificationsRead()" class="btn btn-sm px-3 py-2 fw-semibold text-white rounded-3" style="background-color: #635BFF;">
+                <button type="button" id="mark-all-notifs-btn" onclick="markAllNotificationsRead()" class="btn btn-sm px-3 py-2 fw-semibold text-white rounded-3" style="background-color: #635BFF;">
                     <i class="bi bi-check2-all me-1"></i> Összes olvasottnak jelölése
                 </button>
                 {% endif %}
@@ -89,7 +89,8 @@
     function _notifCsrfHeaders(extra = {}) {
         const meta = document.querySelector('meta[name="csrf-token"]');
         const token = meta ? meta.getAttribute('content') : '';
-        return token ? { 'X-CSRFToken': token, ...extra } : { ...extra };
+        const baseHeaders = { 'X-Requested-With': 'XMLHttpRequest', ...extra };
+        return token ? { 'X-CSRFToken': token, ...baseHeaders } : baseHeaders;
     }
 
     function _notifEscapeHtml(str) {
@@ -105,46 +106,59 @@
         const countEl = document.getElementById('nav-notif-count');
         const btnEl = document.getElementById('nav-notif-btn');
         const subEl = document.getElementById('notif-modal-subtitle');
-        if (!countEl || !btnEl) return;
+        const markAllBtn = document.getElementById('mark-all-notifs-btn');
 
-        let current = parseInt(countEl.innerText || '0', 10);
+        let current = countEl ? parseInt(countEl.innerText || '0', 10) : 0;
         let next = Math.max(0, current + delta);
-        countEl.innerText = next;
+        if (countEl) countEl.innerText = next;
         if (subEl) subEl.innerText = `${next} olvasatlan értesítés`;
         if (next === 0) {
-            btnEl.classList.add('d-none');
+            if (btnEl) btnEl.classList.add('d-none');
+            if (markAllBtn) markAllBtn.classList.add('d-none');
         }
+    }
+
+    function _styleNotifCardRead(card) {
+        if (!card) return;
+        card.dataset.read = '1';
+        card.style.opacity = '0.68';
+        card.style.borderLeftColor = '#D1D5DB';
     }
 
     function markSingleNotifRead(notifId) {
         const card = document.getElementById('notif-card-' + notifId);
         if (!card || card.dataset.read === '1') return;
 
-        card.dataset.read = '1';
-        card.style.opacity = '0.68';
-        card.style.borderLeftColor = '#D1D5DB';
+        _styleNotifCardRead(card);
 
         fetch('/notifications/read/' + encodeURIComponent(notifId), {
             method: 'POST',
             headers: _notifCsrfHeaders()
         })
-            .then(() => updateNavbarNotifCount(-1))
-            .catch(() => {});
+        .then(res => {
+            if (!res.ok) throw new Error('Failed');
+            updateNavbarNotifCount(-1);
+        })
+        .catch(() => {
+            card.dataset.read = '0';
+            card.style.opacity = '1';
+            card.style.borderLeftColor = '#635BFF';
+        });
     }
 
     function handleNotifBookingAction(bookingId, action, notifId) {
-        const actionsBox = document.getElementById('notif-actions-' + bookingId);
+        const actionsBox = document.getElementById('notif-actions-' + notifId);
         if (actionsBox) {
             actionsBox.innerHTML = '<span class="text-muted small">Feldolgozás...</span>';
         }
 
         fetch(`/booking/${bookingId}/${action}`, {
             method: 'POST',
-            headers: _notifCsrfHeaders({ 'X-Requested-With': 'XMLHttpRequest' })
+            headers: _notifCsrfHeaders()
         })
-        .then(res => res.json())
-        .then(data => {
-            if (data.status === 'ok' && actionsBox) {
+        .then(res => res.json().then(data => ({ ok: res.ok, data })))
+        .then(({ ok, data }) => {
+            if (ok && data.status === 'ok' && actionsBox) {
                 if (action === 'accept') {
                     actionsBox.innerHTML = '<span class="badge rounded-pill" style="background-color:#DCFCE7; color:#16A34A;">Elfogadva ✓</span>';
                 } else {
@@ -152,7 +166,7 @@
                 }
                 const card = document.getElementById('notif-card-' + notifId);
                 if (card && card.dataset.read !== '1') {
-                    card.dataset.read = '1';
+                    _styleNotifCardRead(card);
                     updateNavbarNotifCount(-1);
                 }
             } else if (actionsBox) {
@@ -165,22 +179,22 @@
     }
 
     function handleNotifCompleteTrip(tripId, notifId) {
-        const actionsBox = document.getElementById('notif-complete-actions-' + tripId);
+        const actionsBox = document.getElementById('notif-complete-actions-' + notifId);
         if (actionsBox) {
             actionsBox.innerHTML = '<span class="text-muted small">Mentés...</span>';
         }
 
         fetch(`/trip/${tripId}/complete`, {
             method: 'POST',
-            headers: _notifCsrfHeaders({ 'X-Requested-With': 'XMLHttpRequest' })
+            headers: _notifCsrfHeaders()
         })
-        .then(res => res.json())
-        .then(data => {
-            if (data.status === 'ok' && actionsBox) {
+        .then(res => res.json().then(data => ({ ok: res.ok, data })))
+        .then(({ ok, data }) => {
+            if (ok && data.status === 'ok' && actionsBox) {
                 actionsBox.innerHTML = '<span class="badge rounded-pill" style="background-color:#DCFCE7; color:#16A34A;">Befejezve ✓ (Utasok értesítve)</span>';
                 const card = document.getElementById('notif-card-' + notifId);
                 if (card && card.dataset.read !== '1') {
-                    card.dataset.read = '1';
+                    _styleNotifCardRead(card);
                     updateNavbarNotifCount(-1);
                 }
             } else if (actionsBox) {
@@ -197,14 +211,18 @@
             method: 'POST',
             headers: _notifCsrfHeaders()
         })
-            .then(() => {
-                const badgeBtn = document.getElementById('nav-notif-btn');
-                if (badgeBtn) badgeBtn.classList.add('d-none');
-                const modalEl = document.getElementById('notificationsModal');
-                const modalInstance = bootstrap.Modal.getInstance(modalEl);
-                if (modalInstance) modalInstance.hide();
-            })
-            .catch(() => {});
+        .then(res => {
+            if (!res.ok) throw new Error('Failed');
+            document.querySelectorAll('[id^="notif-card-"]').forEach(_styleNotifCardRead);
+            const countEl = document.getElementById('nav-notif-count');
+            if (countEl) countEl.innerText = '0';
+            updateNavbarNotifCount(0);
+
+            const modalEl = document.getElementById('notificationsModal');
+            const modalInstance = bootstrap.Modal.getInstance(modalEl);
+            if (modalInstance) modalInstance.hide();
+        })
+        .catch(() => {});
     }
 
     {% if show_notification_popup %}

@@ -3,9 +3,10 @@ from werkzeug.security import generate_password_hash, check_password_hash
 
 db = SQLAlchemy()
 
+
 class User(db.Model):
     __tablename__ = 'users'
-    
+
     user_id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     full_name = db.Column(db.String(50))
     email = db.Column(db.String(100), unique=True)
@@ -13,12 +14,12 @@ class User(db.Model):
     password_hash = db.Column(db.String(255))
     security_question = db.Column(db.String(150), nullable=True)
     security_answer_hash = db.Column(db.String(255), nullable=True)
-    
+
     cars = db.relationship('Car', backref='owner', cascade='all, delete-orphan')
     trips = db.relationship('Trip', backref='driver', cascade='all, delete-orphan')
     bookings = db.relationship('Booking', backref='passenger', cascade='all, delete-orphan')
     notifications = db.relationship('Notification', backref='user', cascade='all, delete-orphan')
-    
+
     def __init__(self, full_name, email, password_hash, phone=None, security_question=None, security_answer=None):
         self.full_name = full_name
         self.email = email
@@ -49,7 +50,7 @@ class User(db.Model):
 
 class Car(db.Model):
     __tablename__ = 'cars'
-    
+
     car_id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     owner_id = db.Column(db.Integer, db.ForeignKey('users.user_id', ondelete='CASCADE'))
     brand = db.Column(db.String(30))
@@ -57,13 +58,13 @@ class Car(db.Model):
     color = db.Column(db.String(20))
     plate_num = db.Column(db.String(7), unique=True)
     seats = db.Column(db.Integer)
-    
+
     trips = db.relationship('Trip', backref='car', cascade='all, delete-orphan')
 
 
 class Trip(db.Model):
     __tablename__ = 'trips'
-    
+
     trip_id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     driver_id = db.Column(db.Integer, db.ForeignKey('users.user_id', ondelete='CASCADE'))
     car_id = db.Column(db.Integer, db.ForeignKey('cars.car_id', ondelete='CASCADE'))
@@ -77,7 +78,7 @@ class Trip(db.Model):
     price_per_seat = db.Column(db.Numeric(6, 2))
     available_seats = db.Column(db.Integer)
     estimated_arival_time = db.Column(db.DateTime)
-    
+
     # Utazási feltételek
     smoking_allowed = db.Column(db.Boolean, default=False)
     luggage_size = db.Column(db.String(20), default='small')
@@ -86,29 +87,29 @@ class Trip(db.Model):
     # Befejezés állapota
     is_completed = db.Column(db.Boolean, default=False)
     completion_notified = db.Column(db.Boolean, default=False)
-    
+
     bookings = db.relationship('Booking', backref='trip', cascade='all, delete-orphan')
 
 
 class Booking(db.Model):
     __tablename__ = 'bookings'
-    
+
     booking_id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     trip_id = db.Column(db.Integer, db.ForeignKey('trips.trip_id', ondelete='CASCADE'))
     pasinger_id = db.Column(db.Integer, db.ForeignKey('users.user_id', ondelete='CASCADE'))
     seats_bookd = db.Column(db.Integer)
-    booking_status = db.Column(db.Boolean, default=True)
+    booking_status = db.Column(db.Boolean, default=False)
     creatid_at = db.Column(db.DateTime, server_default=db.func.current_timestamp())
 
     def get_status_text(self):
-        return "Aktív foglalás" if self.booking_status else "Törölt / Inaktív"
-    
+        return "Megerősítve" if self.booking_status else "Jóváhagyásra vár"
+
     reviews = db.relationship('Review', backref='booking', cascade='all, delete-orphan')
 
 
 class Review(db.Model):
     __tablename__ = 'reviuws'
-    
+
     reviuw_id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     booking_id = db.Column(db.Integer, db.ForeignKey('bookings.booking_id', ondelete='CASCADE'))
     reviewer_id = db.Column(db.Integer, db.ForeignKey('users.user_id', ondelete='CASCADE'))

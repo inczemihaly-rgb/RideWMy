@@ -1,5 +1,6 @@
 let dynamicCitiesCache = [];
 let popularCitiesLoaded = false;
+let preloadCitiesPromise = null;
 
 function normalizeText(str) {
     if (!str) return "";
@@ -7,8 +8,8 @@ function normalizeText(str) {
         .toString()
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "")
-        .replace(/ț|Ț/g, "t")
-        .replace(/ș|Ș/g, "s")
+        .replace(/ț|Ț|ţ|Ţ/g, "t")
+        .replace(/ș|Ș|ş|Ş/g, "s")
         .replace(/\s+/g, " ")
         .toLowerCase()
         .trim();
@@ -19,7 +20,7 @@ function compactText(str) {
 }
 
 function escapeHtml(str) {
-    if (!str) return "";
+    if (str === null || str === undefined) return "";
     return String(str).replace(/[&<>"']/g, function (ch) {
         return {
             "&": "&amp;",
@@ -34,8 +35,8 @@ function escapeHtml(str) {
 function getCityUniqueKey(city) {
     const n = normalizeText(city.name);
     const sub = normalizeText(city.subtitle || "");
-    const latKey = city.lat !== undefined ? Number(city.lat).toFixed(1) : "";
-    const lngKey = city.lng !== undefined ? Number(city.lng).toFixed(1) : "";
+    const latKey = (city.lat !== undefined && city.lat !== null) ? Number(city.lat).toFixed(2) : "";
+    const lngKey = (city.lng !== undefined && city.lng !== null) ? Number(city.lng).toFixed(2) : "";
     return `${n}|${sub}|${latKey}|${lngKey}`;
 }
 
@@ -89,13 +90,23 @@ function mergeCitiesIntoCache(items) {
 }
 
 async function preloadPopularCities() {
-    try {
-        const res = await fetch("/api/cities?limit=500");
-        if (!res.ok) return;
-        const data = await res.json();
-        mergeCitiesIntoCache(data);
-        popularCitiesLoaded = true;
-    } catch (_) {}
+    if (popularCitiesLoaded) return;
+    if (preloadCitiesPromise) return preloadCitiesPromise;
+
+    preloadCitiesPromise = (async () => {
+        try {
+            const res = await fetch("/api/cities?limit=500");
+            if (!res.ok) return;
+            const data = await res.json();
+            mergeCitiesIntoCache(data);
+            popularCitiesLoaded = true;
+        } catch (_) {
+        } finally {
+            preloadCitiesPromise = null;
+        }
+    })();
+
+    return preloadCitiesPromise;
 }
 
 function getTopUsedCities(limit = 6) {

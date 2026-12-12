@@ -166,25 +166,31 @@
                 {% endif %}
             {% endwith %}
 
+            {% set prev_car = request.form.get('car_id', '') %}
+            {% set prev_seats = request.form.get('seats', '4') %}
+            {% set prev_smoking = request.form.get('smoking_allowed', '0') %}
+            {% set prev_luggage = request.form.get('luggage_size', 'small') %}
+            {% set prev_pets = request.form.get('pets_allowed', '0') %}
+
             <form action="/create-ride" method="POST" id="create-ride-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() if csrf_token is defined else '' }}">
-                <input type="hidden" id="from-lat" name="from_lat" value="">
-                <input type="hidden" id="from-lng" name="from_lng" value="">
-                <input type="hidden" id="to-lat" name="to_lat" value="">
-                <input type="hidden" id="to-lng" name="to_lng" value="">
-                <input type="hidden" id="duration-minutes" name="duration_minutes" value="">
+                <input type="hidden" id="from-lat" name="from_lat" value="{{ request.form.get('from_lat', '') }}">
+                <input type="hidden" id="from-lng" name="from_lng" value="{{ request.form.get('from_lng', '') }}">
+                <input type="hidden" id="to-lat" name="to_lat" value="{{ request.form.get('to_lat', '') }}">
+                <input type="hidden" id="to-lng" name="to_lng" value="{{ request.form.get('to_lng', '') }}">
+                <input type="hidden" id="duration-minutes" name="duration_minutes" value="{{ request.form.get('duration_minutes', '') }}">
 
                 <div class="mb-3">
                     <label class="form-label small fw-medium text-secondary">Jármű kiválasztása</label>
                     <select id="car-select" name="car_id" class="form-select form-select-custom" required>
                         {% if cars %}
                             {% for car in cars %}
-                                <option value="{{ car.car_id }}">
+                                <option value="{{ car.car_id }}" {% if prev_car == (car.car_id | string) %}selected{% endif %}>
                                     🚘 {{ car.brand }} {{ car.model }} ({{ car.color }}) — {{ car.plate_num }}
                                 </option>
                             {% endfor %}
                         {% endif %}
-                        <option value="new" class="fw-bold text-primary" {% if not cars %}selected{% endif %}>➕ Másik / Új autó megadása...</option>
+                        <option value="new" class="fw-bold text-primary" {% if not cars or prev_car == 'new' %}selected{% endif %}>➕ Másik / Új autó megadása...</option>
                     </select>
                 </div>
 
@@ -192,16 +198,16 @@
                     <h6 class="fw-bold text-dark small mb-2"><i class="bi bi-plus-circle-fill text-primary me-1"></i> Új autó adatai</h6>
                     <div class="row g-2">
                         <div class="col-6">
-                            <input type="text" name="new_brand" class="form-control form-control-custom" placeholder="Márka (pl. Audi)">
+                            <input type="text" name="new_brand" value="{{ request.form.get('new_brand', '') }}" class="form-control form-control-custom" placeholder="Márka (pl. Audi)">
                         </div>
                         <div class="col-6">
-                            <input type="text" name="new_model" class="form-control form-control-custom" placeholder="Modell (pl. A4)">
+                            <input type="text" name="new_model" value="{{ request.form.get('new_model', '') }}" class="form-control form-control-custom" placeholder="Modell (pl. A4)">
                         </div>
                         <div class="col-6">
-                            <input type="text" name="new_color" class="form-control form-control-custom" placeholder="Szín (pl. Fehér)">
+                            <input type="text" name="new_color" value="{{ request.form.get('new_color', '') }}" class="form-control form-control-custom" placeholder="Szín (pl. Fehér)">
                         </div>
                         <div class="col-6">
-                            <input type="text" name="new_plate_num" class="form-control form-control-custom" placeholder="Rendszám (pl. HR05XYZ)" maxlength="7" oninput="this.value = this.value.toUpperCase()">
+                            <input type="text" name="new_plate_num" value="{{ request.form.get('new_plate_num', '') }}" class="form-control form-control-custom" placeholder="Rendszám (pl. HR05XYZ)" maxlength="7" oninput="this.value = this.value.toUpperCase()">
                         </div>
                     </div>
                 </div>
@@ -209,7 +215,7 @@
                 <div class="mb-3 position-relative" style="overflow: visible;">
                     <label class="form-label small fw-medium text-secondary">Honnan? (Románia)</label>
                     <div class="city-input-group">
-                        <input type="text" id="from-input" name="from" class="form-control form-control-custom pe-4" placeholder="Válassz vagy gépelj be egy romániai települést..." autocomplete="off" required>
+                        <input type="text" id="from-input" name="from" value="{{ request.form.get('from', '') }}" class="form-control form-control-custom pe-4" placeholder="Válassz vagy gépelj be egy romániai települést..." autocomplete="off" required>
                         <button type="button" id="from-clear" class="city-clear-btn" title="Törlés"><i class="bi bi-x-circle-fill"></i></button>
                     </div>
                     <div id="from-error" class="text-danger small mt-1 d-none">
@@ -221,7 +227,7 @@
                 <div class="mb-3 position-relative" style="overflow: visible;">
                     <label class="form-label small fw-medium text-secondary">Hová? (Románia)</label>
                     <div class="city-input-group">
-                        <input type="text" id="to-input" name="to" class="form-control form-control-custom pe-4" placeholder="Válassz vagy gépelj be egy romániai települést..." autocomplete="off" required>
+                        <input type="text" id="to-input" name="to" value="{{ request.form.get('to', '') }}" class="form-control form-control-custom pe-4" placeholder="Válassz vagy gépelj be egy romániai települést..." autocomplete="off" required>
                         <button type="button" id="to-clear" class="city-clear-btn" title="Törlés"><i class="bi bi-x-circle-fill"></i></button>
                     </div>
                     <div id="to-error" class="text-danger small mt-1 d-none">
@@ -242,7 +248,7 @@
 
                 <div class="mb-3">
                     <label class="form-label small fw-medium text-secondary">Dátum és idő <span class="text-danger">*</span></label>
-                    <input type="text" id="datetime-picker" name="datetime" class="form-control form-control-custom bg-white" placeholder="Válassz dátumot és időpontot..." required readonly>
+                    <input type="text" id="datetime-picker" name="datetime" value="{{ request.form.get('datetime', '') }}" class="form-control form-control-custom bg-white" placeholder="Válassz dátumot és időpontot..." required readonly>
                     <div id="date-error" class="text-danger small mt-1 d-none">
                         <i class="bi bi-exclamation-circle me-1"></i> Kérjük, válassz ki egy indulási dátumot és időpontot!
                     </div>
@@ -252,15 +258,15 @@
                     <div class="col-6">
                         <label class="form-label small fw-medium text-secondary">Szabad helyek száma</label>
                         <select name="seats" class="form-select form-select-custom">
-                            <option value="1">1 hely</option>
-                            <option value="2">2 hely</option>
-                            <option value="3">3 hely</option>
-                            <option value="4" selected>4 hely</option>
+                            <option value="1" {% if prev_seats == '1' %}selected{% endif %}>1 hely</option>
+                            <option value="2" {% if prev_seats == '2' %}selected{% endif %}>2 hely</option>
+                            <option value="3" {% if prev_seats == '3' %}selected{% endif %}>3 hely</option>
+                            <option value="4" {% if prev_seats == '4' %}selected{% endif %}>4 hely</option>
                         </select>
                     </div>
                     <div class="col-6">
                         <label class="form-label small fw-medium text-secondary">Ár / fő (RON)</label>
-                        <input type="number" name="price" class="form-control form-control-custom" value="35" min="1" required>
+                        <input type="number" name="price" class="form-control form-control-custom" value="{{ request.form.get('price', '35') }}" min="1" step="0.01" required>
                     </div>
                 </div>
 
@@ -272,30 +278,30 @@
                         <div class="col-12 col-sm-4">
                             <label class="form-label text-muted mb-1" style="font-size: 0.76rem;">Dohányzás</label>
                             <select name="smoking_allowed" class="form-select form-select-custom py-2 px-2" style="font-size: 0.84rem;">
-                                <option value="0" selected>Nem dohányzó</option>
-                                <option value="1">Megengedett</option>
+                                <option value="0" {% if prev_smoking == '0' %}selected{% endif %}>Nem dohányzó</option>
+                                <option value="1" {% if prev_smoking == '1' %}selected{% endif %}>Megengedett</option>
                             </select>
                         </div>
                         <div class="col-12 col-sm-4">
                             <label class="form-label text-muted mb-1" style="font-size: 0.76rem;">Csomagméret</label>
                             <select name="luggage_size" class="form-select form-select-custom py-2 px-2" style="font-size: 0.84rem;">
-                                <option value="small" selected>Kisméretű</option>
-                                <option value="medium">Közepes</option>
-                                <option value="large">Nagyméretű</option>
+                                <option value="small" {% if prev_luggage == 'small' %}selected{% endif %}>Kisméretű</option>
+                                <option value="medium" {% if prev_luggage == 'medium' %}selected{% endif %}>Közepes</option>
+                                <option value="large" {% if prev_luggage == 'large' %}selected{% endif %}>Nagyméretű</option>
                             </select>
                         </div>
                         <div class="col-12 col-sm-4">
                             <label class="form-label text-muted mb-1" style="font-size: 0.76rem;">Kisállat</label>
                             <select name="pets_allowed" class="form-select form-select-custom py-2 px-2" style="font-size: 0.84rem;">
-                                <option value="0" selected>Nem hozható</option>
-                                <option value="1">Hozható</option>
+                                <option value="0" {% if prev_pets == '0' %}selected{% endif %}>Nem hozható</option>
+                                <option value="1" {% if prev_pets == '1' %}selected{% endif %}>Hozható</option>
                             </select>
                         </div>
                     </div>
                 </div>
 
                 <button type="submit" id="submit-ride-btn" class="btn btn-purple w-100 fs-6 mb-2">
-                    Hirdetés közzététel
+                    Hirdetés közzététele
                 </button>
             </form>
 
@@ -313,7 +319,7 @@
 
         function safeEscapeHtml(str) {
             if (typeof escapeHtml === 'function') return escapeHtml(str);
-            return String(str || '').replace(/[&<>"']/g, function(ch) {
+            return String(str ?? '').replace(/[&<>"']/g, function(ch) {
                 return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
             });
         }
@@ -337,7 +343,8 @@
         carSelect.addEventListener('change', toggleNewCarFields);
         toggleNewCarFields();
 
-        let calculatedDurationMinutes = 0;
+        let calculatedDurationMinutes = parseInt(document.getElementById('duration-minutes').value || '0', 10) || 0;
+        let routePreviewSeq = 0;
 
         const datePicker = flatpickr("#datetime-picker", {
             enableTime: true,
@@ -404,6 +411,7 @@
         }
 
         function updateMapPreview() {
+            const seq = ++routePreviewSeq;
             const fromVal = document.getElementById('from-input').value.trim();
             const toVal = document.getElementById('to-input').value.trim();
 
@@ -440,6 +448,7 @@
                 fetch(`https://router.project-osrm.org/route/v1/driving/${fromCoords[1]},${fromCoords[0]};${toCoords[1]},${toCoords[0]}?overview=full&geometries=geojson`)
                     .then(res => res.json())
                     .then(osrmData => {
+                        if (seq !== routePreviewSeq) return;
                         if (osrmData.routes && osrmData.routes.length > 0) {
                             if (routeLayer) createMap.removeLayer(routeLayer);
                             const route = osrmData.routes[0];
@@ -476,8 +485,12 @@
             let activeAbortController = null;
             let currentMatches = [];
             let activeIndex = -1;
-            let isConfirmed = false;
+            let isConfirmed = Boolean(input.value.trim() && latInput.value && lngInput.value);
             let lastQuerySeq = 0;
+
+            if (input.value.trim()) {
+                clearBtn.style.display = 'block';
+            }
 
             function resetErrorState() {
                 input.classList.remove('is-invalid-city');
@@ -711,6 +724,10 @@
             latId: 'to-lat',
             lngId: 'to-lng'
         });
+
+        if (document.getElementById('from-lat').value || document.getElementById('to-lat').value) {
+            updateMapPreview();
+        }
 
         let isSubmittingRide = false;
         document.getElementById('create-ride-form').addEventListener('submit', async function(e) {

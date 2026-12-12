@@ -282,11 +282,23 @@
 
                     <div class="d-flex justify-content-between align-items-center mb-4">
                         <div>
-                            <span class="fw-bold text-dark fs-3">{{ ride.price_num }} RON</span>
+                            <span class="fw-bold text-dark fs-3">{{ ride.price_display }} RON</span>
                             <span class="text-muted small">/ fő</span>
                         </div>
                         <span class="seats-pill">{{ ride.available_seats }} szabad hely</span>
                     </div>
+
+                    {% if ride.booking_state == 'confirmed' %}
+                        <div class="p-3 rounded-3 mb-3 small" style="background-color: #ECFDF5; border: 1px solid #A7F3D0; color: #065F46;">
+                            <div class="fw-bold mb-1"><i class="bi bi-check-circle-fill me-1"></i> Megerősített foglalásod van ({{ ride.existing_seats }} hely)</div>
+                            <div>A foglalásodat a <a href="/profile" class="fw-semibold" style="color: #065F46;">profilodban</a> tudod módosítani vagy lemondani.</div>
+                        </div>
+                    {% elif ride.booking_state == 'pending' %}
+                        <div class="p-3 rounded-3 mb-3 small" style="background-color: #FFFBEB; border: 1px solid #FDE68A; color: #92400E;">
+                            <div class="fw-bold mb-1"><i class="bi bi-hourglass-split me-1"></i> Jóváhagyásra váró jelentkezés ({{ ride.existing_seats }} hely)</div>
+                            <div>A részleteket a <a href="/profile" class="fw-semibold" style="color: #92400E;">profilodban</a> tekintheted meg.</div>
+                        </div>
+                    {% endif %}
 
                     {% if ride.is_own_ride %}
                         <div class="p-3 rounded-3 mb-3 small text-muted" style="background-color: #F9FAFB; border: 1px solid #E5E7EB;">
@@ -300,12 +312,14 @@
                             Ez az utazás már teljesítve lett.
                         </div>
                     {% elif ride.available_seats > 0 %}
-                        <form action="/book-ride" method="POST">
+                        <form action="/book-ride" method="POST" id="book-ride-form">
                             {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
                             <input type="hidden" name="trip_id" value="{{ ride.id }}">
 
                             <div class="mb-3">
-                                <label class="form-label small fw-semibold text-secondary">Lefoglalt helyek száma</label>
+                                <label class="form-label small fw-semibold text-secondary">
+                                    {% if ride.booking_state != 'none' %}További helyek foglalása{% else %}Lefoglalt helyek száma{% endif %}
+                                </label>
                                 <select name="seats" id="seats-select" class="form-select form-select-custom" onchange="updateBookingTotal()">
                                     {% for n in range(1, ride.available_seats + 1) %}
                                         <option value="{{ n }}">{{ n }} hely</option>
@@ -316,17 +330,17 @@
                             <hr class="text-muted opacity-25 my-3">
 
                             <div class="d-flex justify-content-between align-items-center small text-muted mb-2">
-                                <span id="seats-calc-label">1 hely &times; {{ ride.price_num }} RON</span>
-                                <span id="seats-calc-subtotal">{{ ride.price_num }} RON</span>
+                                <span id="seats-calc-label">1 hely &times; {{ ride.price_display }} RON</span>
+                                <span id="seats-calc-subtotal">{{ ride.price_display }} RON</span>
                             </div>
 
                             <div class="d-flex justify-content-between align-items-center mb-4">
                                 <span class="fw-bold text-dark">Összesen</span>
-                                <span id="seats-calc-total" class="fw-bold text-dark fs-5">{{ ride.price_num }} RON</span>
+                                <span id="seats-calc-total" class="fw-bold text-dark fs-5">{{ ride.price_display }} RON</span>
                             </div>
 
-                            <button type="submit" class="btn btn-purple w-100">
-                                Foglalás megerősítése
+                            <button type="submit" id="book-ride-btn" class="btn btn-purple w-100">
+                                {% if ride.booking_state != 'none' %}További hely foglalása{% else %}Foglalás megerősítése{% endif %}
                             </button>
                         </form>
                     {% else %}
@@ -367,10 +381,10 @@
                                 </div>
                                 {% if ride.driver_phone and ride.driver_phone != 'Nincs megadva' %}
                                 <div class="d-flex align-items-center gap-1">
-                                    <a href="tel:{{ ride.driver_phone }}" class="btn btn-sm btn-purple py-1 px-3" style="font-size: 0.78rem;">
+                                    <a href="tel:{{ ride.driver_phone | replace(' ', '') }}" class="btn btn-sm btn-purple py-1 px-3" style="font-size: 0.78rem;">
                                         Hívás
                                     </a>
-                                    <button type="button" class="btn btn-sm btn-light border py-1 px-2" onclick="copyContactValue('{{ ride.driver_phone }}', this)" title="Másolás">
+                                    <button type="button" class="btn btn-sm btn-light border py-1 px-2" data-copy="{{ ride.driver_phone }}" onclick="copyContactValue(this.dataset.copy, this)" title="Másolás">
                                         <i class="bi bi-clipboard"></i>
                                     </button>
                                 </div>
@@ -390,7 +404,7 @@
                                     <a href="mailto:{{ ride.driver_email }}" class="btn btn-sm btn-purple py-1 px-3" style="font-size: 0.78rem;">
                                         E-mail
                                     </a>
-                                    <button type="button" class="btn btn-sm btn-light border py-1 px-2" onclick="copyContactValue('{{ ride.driver_email }}', this)" title="Másolás">
+                                    <button type="button" class="btn btn-sm btn-light border py-1 px-2" data-copy="{{ ride.driver_email }}" onclick="copyContactValue(this.dataset.copy, this)" title="Másolás">
                                         <i class="bi bi-clipboard"></i>
                                     </button>
                                 </div>
@@ -442,7 +456,12 @@
 {% block extra_js %}
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script>
-        const pricePerSeat = {{ ride.price_num }};
+        const pricePerSeat = {{ ride.price_num if ride.price_num is not none else 0 }};
+
+        function formatRonAmount(val) {
+            const rounded = Math.round(val * 100) / 100;
+            return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
+        }
 
         function updateBookingTotal() {
             const selectEl = document.getElementById('seats-select');
@@ -454,9 +473,23 @@
             const calcSubtotal = document.getElementById('seats-calc-subtotal');
             const calcTotal = document.getElementById('seats-calc-total');
 
-            if (calcLabel) calcLabel.textContent = `${count} hely × ${pricePerSeat} RON`;
-            if (calcSubtotal) calcSubtotal.textContent = `${total} RON`;
-            if (calcTotal) calcTotal.textContent = `${total} RON`;
+            const formattedSeat = formatRonAmount(pricePerSeat);
+            const formattedTotal = formatRonAmount(total);
+
+            if (calcLabel) calcLabel.textContent = `${count} hely × ${formattedSeat} RON`;
+            if (calcSubtotal) calcSubtotal.textContent = `${formattedTotal} RON`;
+            if (calcTotal) calcTotal.textContent = `${formattedTotal} RON`;
+        }
+
+        const bookRideForm = document.getElementById('book-ride-form');
+        if (bookRideForm) {
+            bookRideForm.addEventListener('submit', function() {
+                const btn = document.getElementById('book-ride-btn');
+                if (btn) {
+                    btn.disabled = true;
+                    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Foglalás...';
+                }
+            });
         }
 
         function markCopied(btnEl) {
@@ -468,6 +501,7 @@
         }
 
         function copyContactValue(value, btnEl) {
+            if (!value) return;
             if (navigator.clipboard && window.isSecureContext) {
                 navigator.clipboard.writeText(value).then(() => markCopied(btnEl)).catch(() => {});
                 return;
@@ -485,10 +519,20 @@
             document.body.removeChild(tempInput);
         }
 
-        const fromLat = {{ ride.from_lat }};
-        const fromLng = {{ ride.from_lng }};
-        const toLat = {{ ride.to_lat }};
-        const toLng = {{ ride.to_lng }};
+        function safeHtml(str) {
+            if (typeof escapeHtml === 'function') return escapeHtml(str);
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        const fromLat = {{ ride.from_lat if ride.from_lat is not none else 46.5425 }};
+        const fromLng = {{ ride.from_lng if ride.from_lng is not none else 24.5575 }};
+        const toLat = {{ ride.to_lat if ride.to_lat is not none else 46.7712 }};
+        const toLng = {{ ride.to_lng if ride.to_lng is not none else 23.6236 }};
         const fromCity = {{ ride.from | tojson }};
         const toCity = {{ ride.to | tojson }};
 
@@ -499,8 +543,8 @@
 
         setTimeout(() => { detailsMap.invalidateSize(); }, 250);
 
-        L.marker([fromLat, fromLng]).addTo(detailsMap).bindPopup(`<b>Indulás:</b> ${escapeHtml(fromCity)}`);
-        L.marker([toLat, toLng]).addTo(detailsMap).bindPopup(`<b>Érkezés:</b> ${escapeHtml(toCity)}`);
+        L.marker([fromLat, fromLng]).addTo(detailsMap).bindPopup(`<b>Indulás:</b> ${safeHtml(fromCity)}`);
+        L.marker([toLat, toLng]).addTo(detailsMap).bindPopup(`<b>Érkezés:</b> ${safeHtml(toCity)}`);
 
         fetch(`https://router.project-osrm.org/route/v1/driving/${fromLng},${fromLat};${toLng},${toLat}?overview=full&geometries=geojson`)
             .then(res => res.json())

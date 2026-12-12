@@ -115,7 +115,7 @@
                         {% endif %}
                         <div class="dropdown">
                             <div class="user-pill" data-bs-toggle="dropdown" aria-expanded="false">
-                                <div class="user-avatar-tag">{{ current_user_name[:2]|upper }}</div>
+                                <div class="user-avatar-tag">{{ current_user_name.strip()[:2]|upper }}</div>
                                 <span class="fw-semibold small text-dark">{{ current_user_name }}</span>
                             </div>
                             <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 mt-2">

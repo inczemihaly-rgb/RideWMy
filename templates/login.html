@@ -143,7 +143,7 @@
 {% block content %}
     <div class="auth-container">
         <div class="card login-card">
-            
+
             <div class="text-start mb-4">
                 <h2 class="font-bagel display-6 fw-bold mb-1 text-dark">Üdv újra!</h2>
                 <p class="text-muted small m-0">
@@ -166,10 +166,10 @@
                 {% if csrf_token is defined %}
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 {% endif %}
-                
+
                 <div class="mb-3">
                     <label class="form-label small fw-semibold text-secondary mb-1">E-mail cím</label>
-                    <input type="email" id="loginEmailInput" name="email" class="form-control form-control-custom" placeholder="példa@ridewmy.hu" required autocomplete="email">
+                    <input type="email" id="loginEmailInput" name="email" value="{{ request.form.get('email', '') }}" class="form-control form-control-custom" placeholder="példa@ridewmy.hu" required autocomplete="email">
                 </div>
 
                 <div class="mb-2">
@@ -271,6 +271,14 @@
 
 {% block extra_js %}
     <script>
+        function _resolveCsrfToken() {
+            if (typeof getCsrfToken === 'function') return getCsrfToken();
+            const meta = document.querySelector('meta[name="csrf-token"]');
+            if (meta) return meta.getAttribute('content') || '';
+            const hidden = document.querySelector('input[name="csrf_token"]');
+            return hidden ? hidden.value : '';
+        }
+
         function bindPasswordToggle(btnId, inputId) {
             const btn = document.getElementById(btnId);
             const inp = document.getElementById(inputId);
@@ -333,7 +341,8 @@
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
-                        'X-CSRFToken': getCsrfToken()
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRFToken': _resolveCsrfToken()
                     },
                     body: JSON.stringify({ email })
                 });
@@ -359,10 +368,10 @@
 
         const modalRules = {
             length:  { el: document.getElementById('m-rule-length'),  test: (v) => v.length >= 8 },
-            upper:   { el: document.getElementById('m-rule-upper'),   test: (v) => /[A-ZÁÉÍÓÖŐÚÜŰ]/.test(v) },
-            lower:   { el: document.getElementById('m-rule-lower'),   test: (v) => /[a-záéíóöőúüű]/.test(v) },
+            upper:   { el: document.getElementById('m-rule-upper'),   test: (v) => /\p{Lu}/u.test(v) },
+            lower:   { el: document.getElementById('m-rule-lower'),   test: (v) => /\p{Ll}/u.test(v) },
             digit:   { el: document.getElementById('m-rule-digit'),   test: (v) => /[0-9]/.test(v) },
-            special: { el: document.getElementById('m-rule-special'), test: (v) => /[^A-Za-z0-9ÁÉÍÓÖŐÚÜŰáéíóöőúüű]/.test(v) }
+            special: { el: document.getElementById('m-rule-special'), test: (v) => /[^\p{L}\p{N}]/u.test(v) }
         };
 
         function checkModalPasswordRules(val) {
@@ -407,7 +416,8 @@
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
-                        'X-CSRFToken': getCsrfToken()
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRFToken': _resolveCsrfToken()
                     },
                     body: JSON.stringify({
                         email,

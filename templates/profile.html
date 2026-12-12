@@ -782,7 +782,7 @@
                             </div>
                             <div class="col-6">
                                 <label class="form-label small text-muted">Rendszám (max. 7 kar.)</label>
-                                <input type="text" name="car_plate" maxlength="7" class="form-control form-control-custom" placeholder="pl. MS05KAK" value="{{ primary_car.plate_num if primary_car else '' }}">
+                                <input type="text" name="car_plate" maxlength="7" oninput="this.value = this.value.toUpperCase()" class="form-control form-control-custom" placeholder="pl. MS05KAK" value="{{ primary_car.plate_num if primary_car else '' }}">
                             </div>
                         </div>
                     </div>
@@ -828,7 +828,9 @@
             const count = parseInt(selectEl.value || '1', 10);
             const targetEl = document.getElementById(targetId);
             if (targetEl) {
-                targetEl.textContent = `${count * pricePerSeat} RON`;
+                const total = Math.round(count * Number(pricePerSeat) * 100) / 100;
+                const formatted = Number.isInteger(total) ? total : total.toFixed(2);
+                targetEl.textContent = `${formatted} RON`;
             }
         }
 
