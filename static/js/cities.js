@@ -32,14 +32,6 @@ function escapeHtml(str) {
     });
 }
 
-function getCityUniqueKey(city) {
-    const n = normalizeText(city.name);
-    const sub = normalizeText(city.subtitle || "");
-    const latKey = (city.lat !== undefined && city.lat !== null) ? Number(city.lat).toFixed(2) : "";
-    const lngKey = (city.lng !== undefined && city.lng !== null) ? Number(city.lng).toFixed(2) : "";
-    return `${n}|${sub}|${latKey}|${lngKey}`;
-}
-
 function getCityAliasTokens(city) {
     const tokens = new Set();
     if (city.name) {
@@ -64,29 +56,100 @@ function getCityAliasTokens(city) {
     return Array.from(tokens);
 }
 
+function isGenericSubtitle(sub) {
+    const s = normalizeText(sub);
+    return !s || s === "romania";
+}
+
+function areSameCityEntry(a, b) {
+    const aName = normalizeText(a.name);
+    const bName = normalizeText(b.name);
+    const aSub = normalizeText(a.subtitle || "");
+    const bSub = normalizeText(b.subtitle || "");
+
+    const hasCoords =
+        a.lat !== undefined && a.lat !== null &&
+        a.lng !== undefined && a.lng !== null &&
+        b.lat !== undefined && b.lat !== null &&
+        b.lng !== undefined && b.lng !== null;
+
+    const closeCoords = hasCoords
+        ? Math.abs(Number(a.lat) - Number(b.lat)) <= 0.18 &&
+          Math.abs(Number(a.lng) - Number(b.lng)) <= 0.18
+        : true;
+
+    // Pontos névegyezés ugyanabban a megyében vagy közel azonos koordinátával
+    if (aName === bName && (aSub === bSub || isGenericSubtitle(aSub) || isGenericSubtitle(bSub)) && closeCoords) {
+        return true;
+    }
+
+    // Magyar–román névpár vagy alias egyezés (pl. "Brassó" és "Brașov (Brassó)")
+    const aTokens = getCityAliasTokens(a);
+    const bTokens = getCityAliasTokens(b);
+    const sharesToken = aTokens.some((t) => t.length >= 3 && bTokens.includes(t));
+
+    if (sharesToken && (isGenericSubtitle(aSub) || isGenericSubtitle(bSub) || aSub === bSub) && closeCoords) {
+        return true;
+    }
+
+    return false;
+}
+
+function combineTwoCityRecords(existing, incoming) {
+    // Mindig a megyével és magyar névvel rendelkező kanonikus román rekord legyen az elsődleges
+    const existingIsCanonical = !isGenericSubtitle(existing.subtitle) || Boolean(existing.name_hu);
+    const incomingIsCanonical = !isGenericSubtitle(incoming.subtitle) || Boolean(incoming.name_hu);
+
+    const primary = (!existingIsCanonical && incomingIsCanonical) ? incoming : existing;
+    const secondary = primary === existing ? incoming : existing;
+
+    const mergedAliasSet = new Set([
+        ...getCityAliasTokens(primary),
+        ...getCityAliasTokens(secondary)
+    ]);
+
+    return {
+        ...secondary,
+        ...primary,
+        name: primary.name,
+        name_hu: primary.name_hu || secondary.name_hu || (normalizeText(secondary.name) !== normalizeText(primary.name) ? secondary.name : null),
+        subtitle: !isGenericSubtitle(primary.subtitle) ? primary.subtitle : (secondary.subtitle || "Románia"),
+        importance: Math.max(primary.importance || 0, secondary.importance || 0),
+        popularity: Math.max(primary.popularity || 0, secondary.popularity || 0),
+        isPopular: Boolean(primary.isPopular || secondary.isPopular),
+        aliases: "|" + Array.from(mergedAliasSet).join("|") + "|"
+    };
+}
+
 function mergeCitiesIntoCache(items) {
     if (!Array.isArray(items)) return;
     items.forEach((item) => {
         if (!item || !item.name) return;
-        const key = getCityUniqueKey(item);
-        const existingIdx = dynamicCitiesCache.findIndex((c) => getCityUniqueKey(c) === key);
+        const existingIdx = dynamicCitiesCache.findIndex((c) => areSameCityEntry(c, item));
         if (existingIdx >= 0) {
-            const old = dynamicCitiesCache[existingIdx];
-            const mergedAliasSet = new Set([
-                ...getCityAliasTokens(old),
-                ...getCityAliasTokens(item)
-            ]);
-            dynamicCitiesCache[existingIdx] = {
-                ...old,
-                ...item,
-                name_hu: item.name_hu || old.name_hu || null,
-                importance: Math.max(item.importance || 0, old.importance || 0),
-                aliases: "|" + Array.from(mergedAliasSet).join("|") + "|"
-            };
+            dynamicCitiesCache[existingIdx] = combineTwoCityRecords(dynamicCitiesCache[existingIdx], item);
         } else {
             dynamicCitiesCache.push(item);
         }
     });
+}
+
+function deduplicateCityResults(items) {
+    if (!Array.isArray(items)) return [];
+    const deduped = [];
+    items.forEach((item) => {
+        if (!item || !item.name) return;
+        const cachedMatch = dynamicCitiesCache.find((c) => areSameCityEntry(c, item));
+        const normalizedItem = cachedMatch ? combineTwoCityRecords(cachedMatch, item) : item;
+
+        const idx = deduped.findIndex((d) => areSameCityEntry(d, normalizedItem));
+        if (idx >= 0) {
+            deduped[idx] = combineTwoCityRecords(deduped[idx], normalizedItem);
+        } else {
+            deduped.push(normalizedItem);
+        }
+    });
+    return deduped;
 }
 
 async function preloadPopularCities() {
@@ -205,7 +268,7 @@ async function fetchCitiesFromServer(queryRaw, signal) {
     if (!res.ok) return [];
     const data = await res.json();
     mergeCitiesIntoCache(data);
-    return data;
+    return deduplicateCityResults(data);
 }
 
 document.addEventListener("DOMContentLoaded", () => {

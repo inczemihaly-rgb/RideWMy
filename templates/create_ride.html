@@ -266,7 +266,7 @@
                     </div>
                     <div class="col-6">
                         <label class="form-label small fw-medium text-secondary">Ár / fő (RON)</label>
-                        <input type="number" name="price" class="form-control form-control-custom" value="{{ request.form.get('price', '35') }}" min="1" step="0.01" required>
+                        <input type="number" id="price-input" name="price" class="form-control form-control-custom" value="{{ request.form.get('price', '35') }}" min="1" step="0.01" required>
                     </div>
                 </div>
 
@@ -324,6 +324,32 @@
             });
         }
 
+        const priceInput = document.getElementById('price-input');
+        if (priceInput) {
+            priceInput.addEventListener('keydown', function(e) {
+                if (['-', '+', 'e', 'E'].includes(e.key)) {
+                    e.preventDefault();
+                }
+            });
+            priceInput.addEventListener('input', function() {
+                let val = this.value.replace(',', '.');
+                if (val.includes('.')) {
+                    const parts = val.split('.');
+                    if (parts[1].length > 2) {
+                        this.value = parts[0] + '.' + parts[1].slice(0, 2);
+                    }
+                }
+            });
+            priceInput.addEventListener('blur', function() {
+                if (!this.value) return;
+                const num = parseFloat(this.value.replace(',', '.'));
+                if (!isNaN(num) && num >= 1) {
+                    const rounded = Math.round(num * 100) / 100;
+                    this.value = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
+                }
+            });
+        }
+
         const carSelect = document.getElementById('car-select');
         const newCarFields = document.getElementById('new-car-fields');
         const newCarInputs = newCarFields.querySelectorAll('input');
@@ -351,10 +377,16 @@
             dateFormat: "Y-m-d H:i",
             time_24hr: true,
             locale: "hu",
-            minDate: new Date(),
-            defaultHour: 10,
+            minDate: "today",
+            defaultHour: 8,
             defaultMinute: 0,
             minuteIncrement: 15,
+            onOpen: function(selectedDates, dateStr, instance) {
+                if (!selectedDates || selectedDates.length === 0) {
+                    if (instance.hourElement) instance.hourElement.value = "08";
+                    if (instance.minuteElement) instance.minuteElement.value = "00";
+                }
+            },
             onChange: function(selectedDates) {
                 document.getElementById('date-error').classList.add('d-none');
                 updateArrivalDisplay(selectedDates[0]);
@@ -735,6 +767,7 @@
             e.preventDefault();
 
             const dateInput = document.getElementById('datetime-picker');
+            const dateErr = document.getElementById('date-error');
             const [fromOk, toOk] = await Promise.all([
                 fromController.resolveBeforeSubmitOrBlur(true),
                 toController.resolveBeforeSubmitOrBlur(true)
@@ -764,7 +797,15 @@
             }
 
             if (!dateInput.value.trim()) {
-                document.getElementById('date-error').classList.remove('d-none');
+                dateErr.innerHTML = '<i class="bi bi-exclamation-circle me-1"></i> Kérjük, válassz ki egy indulási dátumot és időpontot!';
+                dateErr.classList.remove('d-none');
+                dateInput.focus();
+                return;
+            }
+
+            if (datePicker.selectedDates.length > 0 && datePicker.selectedDates[0] <= new Date()) {
+                dateErr.innerHTML = '<i class="bi bi-exclamation-circle me-1"></i> Az indulási időpont nem lehet a múltban!';
+                dateErr.classList.remove('d-none');
                 dateInput.focus();
                 return;
             }

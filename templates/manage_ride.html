@@ -313,7 +313,12 @@
                             <div class="col-6">
                                 <label class="form-label small fw-semibold text-secondary">Ár / fő (RON)</label>
                                 {% set p_val = trip.price_per_seat | float if trip.price_per_seat is not none else 0 %}
-                                <input type="number" name="price_per_seat" class="form-control form-control-custom" min="1" step="0.01" value="{% if p_val == p_val | int %}{{ p_val | int }}{% else %}{{ '%.2f' % p_val }}{% endif %}" {% if trip.is_completed %}disabled{% endif %} required>
+                                <input type="number" id="manage-price-input" name="price_per_seat" class="form-control form-control-custom" min="1" step="0.01" value="{% if p_val == p_val | int %}{{ p_val | int }}{% else %}{{ '%.2f' % p_val }}{% endif %}" {% if not can_edit_price %}disabled{% endif %} required>
+                                {% if not can_edit_price and not trip.is_completed %}
+                                    <div class="form-text text-warning-emphasis mt-1" style="font-size: 0.72rem;">
+                                        <i class="bi bi-lock-fill me-1"></i>Már jelentkezett utas, ezért az ár nem módosítható.
+                                    </div>
+                                {% endif %}
                             </div>
                         </div>
 
@@ -490,7 +495,7 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body small text-muted">
-                    <p class="text-dark fw-semibold mb-2">Biztosan törlöd a(z) {{ trip.start_city }} &rarr; {{ trip.destination_city }} hirdetésedet?</p>
+                    <p class="text-dark fw-semibold mb-2">Biztosan törölni szeretnéd a(z) {{ trip.start_city }} &rarr; {{ trip.destination_city }} meghirdetett utazást?</p>
                     <p class="mb-0">A törléssel az úthoz tartozó összes foglalás megszűnik, az utasok pedig értesítést kapnak.</p>
                 </div>
                 <div class="modal-footer border-0">
@@ -510,6 +515,32 @@
     <script src="https://npmcdn.com/flatpickr/dist/l10n/hu.js"></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script>
+        const managePriceInput = document.getElementById('manage-price-input');
+        if (managePriceInput) {
+            managePriceInput.addEventListener('keydown', function(e) {
+                if (['-', '+', 'e', 'E'].includes(e.key)) {
+                    e.preventDefault();
+                }
+            });
+            managePriceInput.addEventListener('input', function() {
+                let val = this.value.replace(',', '.');
+                if (val.includes('.')) {
+                    const parts = val.split('.');
+                    if (parts[1].length > 2) {
+                        this.value = parts[0] + '.' + parts[1].slice(0, 2);
+                    }
+                }
+            });
+            managePriceInput.addEventListener('blur', function() {
+                if (!this.value) return;
+                const num = parseFloat(this.value.replace(',', '.'));
+                if (!isNaN(num) && num >= 1) {
+                    const rounded = Math.round(num * 100) / 100;
+                    this.value = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
+                }
+            });
+        }
+
         {% if can_edit_datetime %}
         flatpickr("#manage-datetime", {
             enableTime: true,

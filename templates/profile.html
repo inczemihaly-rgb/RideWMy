@@ -369,7 +369,8 @@
                 </div>
                 {% endif %}
 
-                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+                <!-- 1. sor: Tabok -->
+                <div class="mb-2">
                     <div class="profile-tabs">
                         <button type="button" class="profile-tab-btn active" id="tab-upcoming-btn" onclick="switchTripsTab('upcoming')">
                             Közelgő utak
@@ -380,23 +381,28 @@
                         <button type="button" class="profile-tab-btn" id="tab-hosted-btn" onclick="switchTripsTab('hosted')">
                             Meghirdetett utak
                         </button>
-                    </div>
-
-                    <div class="d-flex align-items-center flex-wrap gap-2">
-                        <select id="sort-by-select" class="form-select sort-select-pill" onchange="handleSortByChange()" aria-label="Rendezés szempontja">
-                            <option value="time" selected>Indulási időpont</option>
-                            <option value="distance">Távolság (km)</option>
-                            <option value="price">Ár (RON)</option>
-                            <option value="booked">Lefoglalt helyek</option>
-                        </select>
-
-                        <select id="sort-dir-select" class="form-select sort-select-pill" onchange="applyTripsSorting()" aria-label="Rendezés iránya">
-                            <option value="asc" id="sort-opt-asc" selected>Leghamarabbi elöl</option>
-                            <option value="desc" id="sort-opt-desc">Legkésőbbi elöl</option>
-                        </select>
+                        <button type="button" class="profile-tab-btn" id="tab-completed-btn" onclick="switchTripsTab('completed')">
+                            Teljesített utak
+                        </button>
                     </div>
                 </div>
 
+                <!-- 2. sor: Rendezés fixen a tabok alatt -->
+                <div class="d-flex align-items-center flex-wrap gap-2 mb-4">
+                    <select id="sort-by-select" class="form-select sort-select-pill" onchange="handleSortByChange()" aria-label="Rendezés szempontja">
+                        <option value="time" selected>Indulási időpont</option>
+                        <option value="distance">Távolság (km)</option>
+                        <option value="price">Ár (RON)</option>
+                        <option value="booked">Lefoglalt helyek</option>
+                    </select>
+
+                    <select id="sort-dir-select" class="form-select sort-select-pill" onchange="applyTripsSorting()" aria-label="Rendezés iránya">
+                        <option value="asc" id="sort-opt-asc" selected>Leghamarabbi elöl</option>
+                        <option value="desc" id="sort-opt-desc">Legkésőbbi elöl</option>
+                    </select>
+                </div>
+
+                <!-- KÖZELGŐ UTAK -->
                 <div id="upcoming-trips-list" class="d-flex flex-column gap-3">
                     {% if upcoming_bookings %}
                         {% for item in upcoming_bookings %}
@@ -404,8 +410,7 @@
                              data-time="{{ item.dep_timestamp }}"
                              data-distance="{{ item.distance_km }}"
                              data-price="{{ item.price_val }}"
-                             data-booked="{{ item.booked_seats }}"
-                             data-completed="0">
+                             data-booked="{{ item.booked_seats }}">
                             <div class="d-flex align-items-center gap-2 pb-3 border-bottom mb-3">
                                 <i class="bi bi-calendar4 text-primary"></i>
                                 <span class="fw-bold text-dark small">{{ item.date_str }}</span>
@@ -510,12 +515,18 @@
                                     {% endif %}
                                 </div>
                                 <div class="modal-footer border-0 d-flex justify-content-between pt-0">
-                                    <form action="/cancel-booking/{{ item.booking_id }}" method="POST" class="m-0">
-                                        {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
-                                        <button type="submit" class="btn btn-outline-danger rounded-3 fw-semibold btn-sm px-3 py-2">
-                                            <i class="bi bi-x-circle me-1"></i> Foglalás lemondása
-                                        </button>
-                                    </form>
+                                    {% if item.can_edit_booking %}
+                                        <form action="/cancel-booking/{{ item.booking_id }}" method="POST" class="m-0" onsubmit="const b=this.querySelector('button[type=submit]'); if(b){b.disabled=true;}">
+                                            {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+                                            <button type="submit" class="btn btn-outline-danger rounded-3 fw-semibold btn-sm px-3 py-2">
+                                                <i class="bi bi-x-circle me-1"></i> Foglalás lemondása
+                                            </button>
+                                        </form>
+                                    {% else %}
+                                        <span class="text-muted" style="font-size: 0.74rem;">
+                                            <i class="bi bi-lock-fill me-1"></i>Lemondás zárolva (24 órán belül)
+                                        </span>
+                                    {% endif %}
                                     <a href="/ride/{{ item.trip_id }}" class="btn btn-gray-soft btn-sm px-3 py-2 text-decoration-none">Utazás megnyitása</a>
                                 </div>
                             </div>
@@ -524,6 +535,7 @@
                     {% endfor %}
                 {% endif %}
 
+                <!-- KORÁBBI UTAK -->
                 <div id="past-trips-list" class="d-flex flex-column gap-3 d-none">
                     {% if past_bookings %}
                         {% for item in past_bookings %}
@@ -531,8 +543,7 @@
                              data-time="{{ item.dep_timestamp }}"
                              data-distance="{{ item.distance_km }}"
                              data-price="{{ item.price_val }}"
-                             data-booked="{{ item.booked_seats }}"
-                             data-completed="1">
+                             data-booked="{{ item.booked_seats }}">
                             <div class="d-flex align-items-center gap-2 pb-3 border-bottom mb-3">
                                 <i class="bi bi-calendar4 text-secondary"></i>
                                 <span class="fw-bold text-dark small">{{ item.date_str }}</span>
@@ -553,7 +564,11 @@
 
                                 <div class="text-end d-flex flex-column align-items-end gap-2">
                                     <span class="badge-completed">Teljesítve</span>
-                                    <a href="/reviews?trip_id={{ item.trip_id }}" class="btn btn-purple text-decoration-none">Értékelés</a>
+                                    {% if item.already_reviewed %}
+                                        <span class="badge-confirmed"><i class="bi bi-check-lg me-1"></i>Értékelve</span>
+                                    {% else %}
+                                        <a href="/reviews?trip_id={{ item.trip_id }}" class="btn btn-purple text-decoration-none">Értékelés</a>
+                                    {% endif %}
                                 </div>
                             </div>
 
@@ -571,6 +586,7 @@
                     {% endif %}
                 </div>
 
+                <!-- MEGHIRDETETT UTAK (csak az aktív hirdetések) -->
                 <div id="hosted-trips-list" class="d-flex flex-column gap-3 d-none">
                     {% if my_trips %}
                         {% for trip in my_trips %}
@@ -578,16 +594,12 @@
                              data-time="{{ trip.dep_timestamp }}"
                              data-distance="{{ trip.distance_km }}"
                              data-price="{{ trip.price_val }}"
-                             data-booked="{{ trip.booked_seats }}"
-                             data-completed="{{ 1 if trip.is_completed else 0 }}">
+                             data-booked="{{ trip.booked_seats }}">
                             <div class="d-flex align-items-center justify-content-between pb-3 border-bottom mb-3">
                                 <div class="d-flex align-items-center gap-2">
                                     <i class="bi bi-calendar4 text-primary"></i>
                                     <span class="fw-bold text-dark small">{{ trip.date_str }}</span>
                                 </div>
-                                {% if trip.is_completed %}
-                                    <span class="badge-completed"><i class="bi bi-check-circle-fill text-success me-1"></i>Teljesítve</span>
-                                {% endif %}
                             </div>
 
                             <div class="d-flex justify-content-between align-items-start mb-3">
@@ -623,7 +635,7 @@
                             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 small text-muted pt-2 border-top">
                                 <span>{{ trip.available_seats }} szabad hely ({{ trip.booked_seats }} foglalt) &bull; {{ trip.price_per_seat }} RON / fő</span>
                                 <div class="d-flex align-items-center gap-2">
-                                    {% if not trip.is_completed and trip.has_started %}
+                                    {% if trip.has_started %}
                                         <form action="/trip/{{ trip.trip_id }}/complete" method="POST" class="m-0">
                                             {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
                                             <input type="hidden" name="redirect_to" value="profile">
@@ -632,12 +644,10 @@
                                             </button>
                                         </form>
                                     {% endif %}
-                                    <form action="/delete-trip/{{ trip.trip_id }}" method="POST" class="m-0" onsubmit="return confirm('Biztosan törlöd ezt a meghirdetett utat?');">
-                                        {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
-                                        <button type="submit" class="btn btn-outline-danger btn-sm rounded-3 fw-semibold">
-                                            <i class="bi bi-trash me-1"></i> Hirdetés törlése
-                                        </button>
-                                    </form>
+                                    <button type="button" class="btn btn-outline-danger btn-sm rounded-3 fw-semibold"
+                                            onclick="openDeleteHostedTripModal('/delete-trip/{{ trip.trip_id }}')">
+                                        <i class="bi bi-trash me-1"></i> Hirdetés törlése
+                                    </button>
                                 </div>
                             </div>
                         </div>
@@ -645,7 +655,7 @@
                     {% else %}
                         <div class="card card-custom p-5 text-center text-muted">
                             <i class="bi bi-car-front fs-1 mb-2"></i>
-                            <p class="mb-3">Még nem hirdettél meg saját utat.</p>
+                            <p class="mb-3">Jelenleg nincs aktív meghirdetett utazásod.</p>
                             <div>
                                 <a href="/create-ride" class="btn btn-purple text-decoration-none">Hirdetés feladása</a>
                             </div>
@@ -653,6 +663,85 @@
                     {% endif %}
                 </div>
 
+                <!-- TELJESÍTETT UTAK (befejezett saját hirdetések) -->
+                <div id="completed-trips-list" class="d-flex flex-column gap-3 d-none">
+                    {% if completed_my_trips %}
+                        {% for trip in completed_my_trips %}
+                        <div class="card card-custom p-4 trip-sort-card"
+                             data-time="{{ trip.dep_timestamp }}"
+                             data-distance="{{ trip.distance_km }}"
+                             data-price="{{ trip.price_val }}"
+                             data-booked="{{ trip.booked_seats }}">
+                            <div class="d-flex align-items-center justify-content-between pb-3 border-bottom mb-3">
+                                <div class="d-flex align-items-center gap-2">
+                                    <i class="bi bi-calendar4 text-primary"></i>
+                                    <span class="fw-bold text-dark small">{{ trip.date_str }}</span>
+                                </div>
+                                <span class="badge-completed"><i class="bi bi-check-circle-fill text-success me-1"></i>Teljesítve</span>
+                            </div>
+
+                            <div class="d-flex justify-content-between align-items-start mb-3">
+                                <div>
+                                    <div class="text-muted small mb-1">
+                                        <i class="bi bi-clock me-1"></i> {{ trip.start_hour }} &rarr; {{ trip.end_hour }}
+                                        {% if trip.distance_str %}
+                                            <span class="ms-2">&bull; <i class="bi bi-signpost-split me-1"></i>{{ trip.distance_str }}</span>
+                                        {% endif %}
+                                    </div>
+                                    <div class="fw-bold text-dark fs-6">
+                                        <i class="bi bi-geo-alt text-muted me-1"></i> {{ trip.from_city }} &rarr; {{ trip.to_city }}
+                                    </div>
+                                    <div class="text-muted small mt-1">
+                                        <i class="bi bi-car-front me-1"></i> {{ trip.car_name }}
+                                    </div>
+                                </div>
+
+                                <div class="text-end d-flex flex-column align-items-end gap-2">
+                                    <span class="badge-hosted">Saját hirdetés</span>
+                                    <a href="/manage-ride/{{ trip.trip_id }}" class="btn btn-purple text-decoration-none">Megnyitás</a>
+                                </div>
+                            </div>
+
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 small text-muted pt-2 border-top">
+                                <span>{{ trip.booked_seats }} foglalt hely &bull; {{ trip.price_per_seat }} RON / fő</span>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="card card-custom p-5 text-center text-muted">
+                            <i class="bi bi-check-circle fs-1 mb-2"></i>
+                            <p class="m-0">Még nincs teljesített meghirdetett utazásod.</p>
+                        </div>
+                    {% endif %}
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- HIRDETÉS TÖRLÉSE MEGERŐSÍTŐ ABLAK -->
+    <div class="modal fade" id="deleteHostedTripModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 rounded-4 p-2">
+                <div class="modal-header border-0">
+                    <h5 class="font-bagel fw-bold text-danger m-0">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i> Hirdetés törlése
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body small text-muted">
+                    <p class="text-dark fw-semibold mb-2">Biztosan törölni szeretnéd ezt a meghirdetett utazást?</p>
+                    <p class="mb-0">A művelet nem vonható vissza, és az esetleges jelentkezők értesítést kapnak.</p>
+                </div>
+                <div class="modal-footer border-0">
+                    <button type="button" class="btn btn-gray-soft" data-bs-dismiss="modal">Mégse</button>
+                    <form id="deleteHostedTripForm" action="" method="POST" class="m-0">
+                        {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+                        <button type="submit" class="btn btn-danger rounded-3 fw-semibold px-4 py-2">
+                            Igen, törlés
+                        </button>
+                    </form>
+                </div>
             </div>
         </div>
     </div>
@@ -824,6 +913,11 @@
 
 {% block extra_js %}
     <script>
+        function openDeleteHostedTripModal(actionUrl) {
+            document.getElementById('deleteHostedTripForm').action = actionUrl;
+            new bootstrap.Modal(document.getElementById('deleteHostedTripModal')).show();
+        }
+
         function updateBookingModalPrice(selectEl, pricePerSeat, targetId) {
             const count = parseInt(selectEl.value || '1', 10);
             const targetEl = document.getElementById(targetId);
@@ -854,10 +948,11 @@
         }
 
         function switchTripsTab(tab) {
-            const tabs = ['upcoming', 'past', 'hosted'];
+            const tabs = ['upcoming', 'past', 'hosted', 'completed'];
             tabs.forEach(t => {
                 const listEl = document.getElementById(t + '-trips-list');
                 const btnEl = document.getElementById('tab-' + t + '-btn');
+                if (!listEl || !btnEl) return;
                 if (t === tab) {
                     listEl.classList.remove('d-none');
                     btnEl.classList.add('active');
@@ -872,7 +967,7 @@
         function applyTripsSorting() {
             const sortBy = document.getElementById('sort-by-select').value;
             const sortDir = document.getElementById('sort-dir-select').value;
-            const listIds = ['upcoming-trips-list', 'past-trips-list', 'hosted-trips-list'];
+            const listIds = ['upcoming-trips-list', 'past-trips-list', 'hosted-trips-list', 'completed-trips-list'];
 
             listIds.forEach(listId => {
                 const container = document.getElementById(listId);
@@ -882,14 +977,6 @@
                 if (cards.length <= 1) return;
 
                 cards.sort((a, b) => {
-                    if (listId === 'hosted-trips-list' && sortBy === 'time' && sortDir === 'asc') {
-                        const compA = parseInt(a.dataset.completed || '0', 10);
-                        const compB = parseInt(b.dataset.completed || '0', 10);
-                        if (compA !== compB) {
-                            return compA - compB;
-                        }
-                    }
-
                     const valA = parseFloat(a.dataset[sortBy] || '0');
                     const valB = parseFloat(b.dataset[sortBy] || '0');
                     return sortDir === 'asc' ? (valA - valB) : (valB - valA);
@@ -903,7 +990,7 @@
             updateSortDirectionLabels();
             const params = new URLSearchParams(window.location.search);
             const tabParam = params.get('tab');
-            if (tabParam && ['upcoming', 'past', 'hosted'].includes(tabParam)) {
+            if (tabParam && ['upcoming', 'past', 'hosted', 'completed'].includes(tabParam)) {
                 switchTripsTab(tabParam);
             } else {
                 applyTripsSorting();

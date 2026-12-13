@@ -291,7 +291,7 @@
                     {% if ride.booking_state == 'confirmed' %}
                         <div class="p-3 rounded-3 mb-3 small" style="background-color: #ECFDF5; border: 1px solid #A7F3D0; color: #065F46;">
                             <div class="fw-bold mb-1"><i class="bi bi-check-circle-fill me-1"></i> Megerősített foglalásod van ({{ ride.existing_seats }} hely)</div>
-                            <div>A foglalásodat a <a href="/profile" class="fw-semibold" style="color: #065F46;">profilodban</a> tudod módosítani vagy lemondani.</div>
+                            <div>A foglalásodat a <a href="/profile" class="fw-semibold" style="color: #065F46;">profilodban</a> tekintheted meg.</div>
                         </div>
                     {% elif ride.booking_state == 'pending' %}
                         <div class="p-3 rounded-3 mb-3 small" style="background-color: #FFFBEB; border: 1px solid #FDE68A; color: #92400E;">
@@ -310,6 +310,10 @@
                     {% elif ride.is_completed %}
                         <div class="p-3 rounded-3 small text-muted text-center" style="background-color: #F9FAFB; border: 1px solid #E5E7EB;">
                             Ez az utazás már teljesítve lett.
+                        </div>
+                    {% elif ride.booking_state != 'none' and not ride.can_modify_booking %}
+                        <div class="p-3 rounded-3 small" style="background-color: #FEF3C7; border: 1px solid #FDE68A; color: #92400E;">
+                            <i class="bi bi-lock-fill me-1"></i> Indulás előtt 24 órával a meglévő foglalás már nem módosítható, és újabb hely sem adható hozzá.
                         </div>
                     {% elif ride.available_seats > 0 %}
                         <form action="/book-ride" method="POST" id="book-ride-form">
