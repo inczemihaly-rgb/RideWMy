@@ -1,8 +1,19 @@
+<!-- =========================================================================
+     FÁJL: templates/login.html — BEJELENTKEZÉS ÉS JELSZÓ-VISSZAÁLLÍTÁS OLDAL
+     CTRL+F KERESŐSZAVAK A GYORS NAVIGÁCIÓHOZ:
+       [CSS: BEJELENTKEZÉS STÍLUSOK] - Belépési kártya, jelszószabályok, visszaállító modal
+       [ŰRLAP: BEJELENTKEZÉS]        - POST kérés a /login backend végpontra
+       [LINK: ELFELEJTETT JELSZÓ]    - Megnyitja a #forgotPasswordModal ablakot
+       [GOMB: BEJELENTKEZÉS]         - Belépési adatok beküldése
+       [MODAL: JELSZÓ VISSZAÁLLÍTÁS] - 2 lépéses jelszó-visszaállítás biztonsági kérdéssel
+       [JS: JELSZÓ VISSZAÁLLÍTÁS AJAX]- /forgot-password/question és /forgot-password/reset hívások
+     ========================================================================= -->
 {% extends "base.html" %}
 
 {% block title %}RIDEWMY - Bejelentkezés{% endblock %}
 
 {% block page_styles %}
+        /* [CSS: BEJELENTKEZÉS STÍLUSOK] */
         :root {
             --bg-gray: #EFEFEF;
         }
@@ -48,6 +59,7 @@
             background-color: #E5E7EB;
         }
 
+        /* Jelszó megjelenítő szem ikon pozicionálása */
         .password-wrapper {
             position: relative;
         }
@@ -97,6 +109,7 @@
             text-decoration: underline;
         }
 
+        /* Jelszó-visszaállító felugró ablak egyedi stílusa */
         .modal-content-custom {
             border-radius: 20px;
             border: none;
@@ -151,6 +164,7 @@
                 </p>
             </div>
 
+            <!-- Szerver oldali flash hibaüzenetek (pl. hibás e-mail vagy jelszó) -->
             {% with messages = get_flashed_messages(with_categories=true) %}
                 {% if messages %}
                     {% for category, message in messages %}
@@ -162,6 +176,7 @@
                 {% endif %}
             {% endwith %}
 
+            <!-- [ŰRLAP: BEJELENTKEZÉS] -->
             <form action="/login" method="POST">
                 {% if csrf_token is defined %}
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -182,12 +197,14 @@
                     </div>
                 </div>
 
+                <!-- [LINK: ELFELEJTETT JELSZÓ] Megnyitja a jelszó-visszaállító modális ablakot -->
                 <div class="text-end mb-4">
                     <a href="#" class="link-forgot" data-bs-toggle="modal" data-bs-target="#forgotPasswordModal" id="openForgotModalBtn">
                         Elfelejtetted a jelszót?
                     </a>
                 </div>
 
+                <!-- [GOMB: BEJELENTKEZÉS] -->
                 <button type="submit" class="btn btn-purple w-100 mb-3">
                     Bejelentkezés
                 </button>
@@ -196,6 +213,7 @@
         </div>
     </div>
 
+    <!-- [MODAL: JELSZÓ VISSZAÁLLÍTÁS] Kétlépéses jelszó-visszaállítás biztonsági kérdés alapján -->
     <div class="modal fade" id="forgotPasswordModal" tabindex="-1" aria-labelledby="forgotPasswordModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content modal-content-custom p-3">
@@ -208,8 +226,10 @@
                 </div>
 
                 <div class="modal-body pt-3">
+                    <!-- Dinamikus hiba- és sikerüzenet doboz -->
                     <div id="resetAlertBox" class="alert d-none small mb-3" role="alert"></div>
 
+                    <!-- 1. LÉPÉS: E-mail cím bekérése és a biztonsági kérdés lekérdezése -->
                     <form id="forgotStep1Form">
                         <div class="mb-3">
                             <label class="form-label small fw-semibold text-secondary mb-1">E-mail cím</label>
@@ -220,6 +240,7 @@
                         </button>
                     </form>
 
+                    <!-- 2. LÉPÉS: Biztonsági válasz és új jelszó megadása -->
                     <form id="forgotStep2Form" class="d-none">
                         <div class="mb-3">
                             <label class="form-label small fw-semibold text-secondary mb-1">A biztonsági kérdésed</label>
@@ -271,6 +292,8 @@
 
 {% block extra_js %}
     <script>
+        // [JS: JELSZÓ VISSZAÁLLÍTÁS AJAX]
+        // CSRF token kiolvasása a JSON alapú fetch kérésekhez
         function _resolveCsrfToken() {
             if (typeof getCsrfToken === 'function') return getCsrfToken();
             const meta = document.querySelector('meta[name="csrf-token"]');
@@ -279,6 +302,7 @@
             return hidden ? hidden.value : '';
         }
 
+        // Jelszó láthatóság kapcsoló (szem ikon) hozzárendelése bármely jelszómezőhöz
         function bindPasswordToggle(btnId, inputId) {
             const btn = document.getElementById(btnId);
             const inp = document.getElementById(inputId);
@@ -312,6 +336,7 @@
             resetAlertBox.classList.add('d-none');
         }
 
+        // Modal megnyitásakor alaphelyzetbe állítja az 1. lépést és átmásolja a beírt e-mail címet
         document.getElementById('openForgotModalBtn').addEventListener('click', function () {
             hideResetAlert();
             step1Form.classList.remove('d-none');
@@ -322,6 +347,7 @@
             }
         });
 
+        // Visszalépés a 2. lépésből az 1. lépésbe
         document.getElementById('backToStep1Btn').addEventListener('click', function () {
             hideResetAlert();
             step2Form.classList.add('d-none');
@@ -329,6 +355,7 @@
             resetStepSubtitle.textContent = '1. lépés: Add meg a regisztrált e-mail címedet';
         });
 
+        // 1. LÉPÉS BEKÜLDÉSE: Biztonsági kérdés lekérdezése a szervertől (/forgot-password/question)
         step1Form.addEventListener('submit', async function (e) {
             e.preventDefault();
             hideResetAlert();
@@ -366,6 +393,7 @@
             }
         });
 
+        // Új jelszó erősségének élő ellenőrzése a modalban
         const modalRules = {
             length:  { el: document.getElementById('m-rule-length'),  test: (v) => v.length >= 8 },
             upper:   { el: document.getElementById('m-rule-upper'),   test: (v) => /\p{Lu}/u.test(v) },
@@ -390,6 +418,7 @@
             checkModalPasswordRules(this.value);
         });
 
+        // 2. LÉPÉS BEKÜLDÉSE: Válasz ellenőrzése és új jelszó mentése (/forgot-password/reset)
         step2Form.addEventListener('submit', async function (e) {
             e.preventDefault();
             hideResetAlert();
@@ -434,6 +463,7 @@
                     if (loginEmailInput) {
                         loginEmailInput.value = data.email || email;
                     }
+                    // Sikeres módosítás után 1,5 másodperccel bezárja a modalt és a jelszómezőre fókuszál
                     setTimeout(() => {
                         const modalEl = document.getElementById('forgotPasswordModal');
                         const modalInstance = bootstrap.Modal.getInstance(modalEl);

@@ -1,9 +1,21 @@
+# =========================================================================
+# FÁJL: models.py — SQLALCHEMY ORM ADATMODELLEK (RIDEWMY)
+# CTRL+F KERESŐSZAVAK A GYORS NAVIGÁCIÓHOZ:
+#   [MODELL: USER (FELHASZNÁLÓK)]         - Felhasználói adatok, jelszó- és biztonsági válasz hashelés
+#   [MODELL: CAR (AUTÓK)]                 - Regisztrált gépjárművek és rendszámok
+#   [MODELL: TRIP (MEGHIRDETETT UTAK)]     - Útvonalak, GPS koordináták, árak és utazási feltételek
+#   [MODELL: BOOKING (FOGLALÁSOK)]         - Utasok helyfoglalásai és jóváhagyási státusza
+#   [MODELL: REVIEW (ÉRTÉKELÉSEK)]         - Utazás utáni sofőrértékelések
+#   [MODELL: NOTIFICATION (ÉRTESÍTÉSEK)]  - Rendszerértesítések tárolása
+# =========================================================================
+
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
 
 db = SQLAlchemy()
 
 
+# [MODELL: USER (FELHASZNÁLÓK)]
 class User(db.Model):
     __tablename__ = 'users'
 
@@ -15,6 +27,7 @@ class User(db.Model):
     security_question = db.Column(db.String(150), nullable=True)
     security_answer_hash = db.Column(db.String(255), nullable=True)
 
+    # Kapcsolatok: felhasználó törlésekor a kapcsolódó rekordok is törlődnek
     cars = db.relationship('Car', backref='owner', cascade='all, delete-orphan')
     trips = db.relationship('Trip', backref='driver', cascade='all, delete-orphan')
     bookings = db.relationship('Booking', backref='passenger', cascade='all, delete-orphan')
@@ -35,6 +48,7 @@ class User(db.Model):
         return check_password_hash(self.password_hash, password)
 
     def set_security_answer(self, answer):
+        """Kisbetűsítve és szóközöktől tisztítva hasheli a biztonsági választ."""
         if answer and answer.strip():
             normalized = " ".join(answer.strip().lower().split())
             self.security_answer_hash = generate_password_hash(normalized)
@@ -48,6 +62,7 @@ class User(db.Model):
         return check_password_hash(self.security_answer_hash, normalized)
 
 
+# [MODELL: CAR (AUTÓK)]
 class Car(db.Model):
     __tablename__ = 'cars'
 
@@ -62,6 +77,7 @@ class Car(db.Model):
     trips = db.relationship('Trip', backref='car', cascade='all, delete-orphan')
 
 
+# [MODELL: TRIP (MEGHIRDETETT UTAK)]
 class Trip(db.Model):
     __tablename__ = 'trips'
 
@@ -91,6 +107,7 @@ class Trip(db.Model):
     bookings = db.relationship('Booking', backref='trip', cascade='all, delete-orphan')
 
 
+# [MODELL: BOOKING (FOGLALÁSOK)]
 class Booking(db.Model):
     __tablename__ = 'bookings'
 
@@ -107,6 +124,7 @@ class Booking(db.Model):
     reviews = db.relationship('Review', backref='booking', cascade='all, delete-orphan')
 
 
+# [MODELL: REVIEW (ÉRTÉKELÉSEK)]
 class Review(db.Model):
     __tablename__ = 'reviuws'
 
@@ -118,6 +136,7 @@ class Review(db.Model):
     created_at = db.Column(db.DateTime, server_default=db.func.current_timestamp())
 
 
+# [MODELL: NOTIFICATION (ÉRTESÍTÉSEK)]
 class Notification(db.Model):
     __tablename__ = 'notifications'
 

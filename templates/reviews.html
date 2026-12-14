@@ -1,3 +1,14 @@
+<!-- =========================================================================
+     FÁJL: templates/reviews.html — UTAZÁS ÉS SOFŐR ÉRTÉKELÉSE OLDAL
+     CTRL+F KERESŐSZAVAK A GYORS NAVIGÁCIÓHOZ:
+       [CSS: ÉRTÉKELÉS STÍLUSOK]     - Interaktív csillagok, kártya és kiválasztott út doboz
+       [ŰRLAP: ÉRTÉKELÉS BEKÜLDÉSE]  - POST kérés a /reviews backend végpontra
+       [MEZŐ: UTAZÁS KIVÁLASZTÁSA]   - Rögzített utazás vagy legördülő lista
+       [WIDGET: CSILLAGOS ÉRTÉKELÉS] - 1–5 csillagos interaktív értékelő (#star-container)
+       [MEZŐ: MEGJEGYZÉS]            - Szöveges vélemény (opcionális)
+       [GOMB: ÉRTÉKELÉS BEKÜLDÉSE]   - Űrlap elküldése (#review-submit-btn)
+       [JS: CSILLAGOK ÉS KÜLDÉS]     - Egér- és billentyűzet-kezelés + dupla küldés elleni védelem
+     ========================================================================= -->
 {% extends "base.html" %}
 
 {% block title %}RIDEWMY - Értékelés írása{% endblock %}
@@ -6,6 +17,7 @@
 {% block nav_container_width %}800px{% endblock %}
 
 {% block page_styles %}
+        /* [CSS: ÉRTÉKELÉS STÍLUSOK] */
         :root {
             --bg-gray: #EFEFEF;
             --card-radius: 16px;
@@ -24,6 +36,7 @@
             box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
         }
 
+        /* 5 csillagos értékelő sáv stílusa */
         .rating-stars {
             cursor: pointer;
             font-size: 2.2rem;
@@ -41,6 +54,7 @@
             outline: none;
         }
 
+        /* Kiválasztott (sárga) csillag színe */
         .rating-stars .bi-star-fill.active {
             color: #FFC107;
         }
@@ -58,6 +72,7 @@
             box-shadow: none;
         }
 
+        /* Ha konkrét utazásról érkezett a felhasználó (?trip_id=...), zárolt dobozban jelenik meg */
         .selected-trip-box {
             background-color: #F3F4F6;
             border: 1px solid #E5E7EB;
@@ -75,12 +90,14 @@
 
 {% block content %}
     <div class="container py-5" style="max-width: 520px;">
+        <!-- Visszalépés a profil oldal Korábbi utak fülére -->
         <div class="mb-3">
             <a href="/profile?tab=past" class="text-decoration-none fw-semibold small" style="color: var(--primary-purple);">
                 &larr; Vissza a profilhoz
             </a>
         </div>
 
+        <!-- Szerver oldali visszajelző üzenetek -->
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
                 {% for category, message in messages %}
@@ -97,10 +114,13 @@
             <h2 class="font-bagel display-6 fw-bold mb-1">Értékelés írása</h2>
             <p class="text-muted small mb-4">Milyen volt a közös utazásod?</p>
 
+            <!-- Ha van értékelhető teljesített utazás -->
             {% if selected_trip or trips %}
+            <!-- [ŰRLAP: ÉRTÉKELÉS BEKÜLDÉSE] -->
             <form action="/reviews" method="POST" id="review-form">
                 {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
                 
+                <!-- [MEZŐ: UTAZÁS KIVÁLASZTÁSA] -->
                 <div class="mb-4 text-start">
                     {% if selected_trip %}
                         <label class="form-label small fw-medium text-secondary">Értékelendő utazás / sofőr</label>
@@ -119,6 +139,7 @@
                     {% endif %}
                 </div>
 
+                <!-- [WIDGET: CSILLAGOS ÉRTÉKELÉS] Kattintható és nyíl billentyűkkel is vezérelhető csillagok -->
                 <div class="rating-stars d-flex justify-content-center gap-2 mb-4" id="star-container" role="radiogroup" aria-label="Értékelés csillagokban">
                     <i class="bi bi-star-fill active" data-value="1" role="radio" tabindex="0" aria-checked="false" aria-label="1 csillag"></i>
                     <i class="bi bi-star-fill active" data-value="2" role="radio" tabindex="0" aria-checked="false" aria-label="2 csillag"></i>
@@ -127,18 +148,22 @@
                     <i class="bi bi-star-fill active" data-value="5" role="radio" tabindex="0" aria-checked="true" aria-label="5 csillag"></i>
                 </div>
 
+                <!-- Rejtett mező a kiválasztott csillagok számának (1-5) elküldéséhez -->
                 <input type="hidden" name="rating" id="rating-value" value="5">
 
+                <!-- [MEZŐ: MEGJEGYZÉS] -->
                 <div class="mb-4 text-start">
                     <label class="form-label small fw-medium text-secondary">Megjegyzés (opcionális)</label>
                     <textarea name="comment" class="form-control form-control-custom" rows="4" placeholder="Oszd meg a tapasztalataidat a többi utassal...">{{ request.form.get('comment', '') }}</textarea>
                 </div>
 
+                <!-- [GOMB: ÉRTÉKELÉS BEKÜLDÉSE] -->
                 <button type="submit" id="review-submit-btn" class="btn btn-purple w-100 fs-6">
                     Értékelés beküldése
                 </button>
             </form>
             {% else %}
+            <!-- Ha nincs értékelhető utazás -->
             <div class="py-3 text-muted">
                 <i class="bi bi-star fs-1 d-block mb-2 opacity-50"></i>
                 <p class="small mb-3">Jelenleg nincs olyan teljesített utazásod, amelyet értékelni tudnál.</p>
@@ -152,17 +177,20 @@
 
 {% block extra_js %}
     <script>
+        // [JS: CSILLAGOK ÉS KÜLDÉS]
         const starContainer = document.getElementById('star-container');
         const stars = document.querySelectorAll('#star-container .bi-star-fill');
         const ratingInput = document.getElementById('rating-value');
         let currentRating = 5;
 
+        // Kiszínezi a csillagokat a megadott értékig
         function paintStars(rating) {
             stars.forEach((s, idx) => {
                 s.classList.toggle('active', idx < rating);
             });
         }
 
+        // Rögzíti a kiválasztott csillagszámot a rejtett inputba és frissíti az ARIA attribútumokat
         function setRating(val) {
             currentRating = Math.min(5, Math.max(1, val));
             if (ratingInput) ratingInput.value = currentRating;
@@ -173,14 +201,17 @@
         }
 
         stars.forEach(star => {
+            // Egér ráhúzásakor előnézetet mutat
             star.addEventListener('mouseenter', function() {
                 paintStars(parseInt(this.dataset.value, 10));
             });
 
+            // Kattintáskor rögzíti az értékelést
             star.addEventListener('click', function() {
                 setRating(parseInt(this.dataset.value, 10));
             });
 
+            // Billentyűzetes navigáció (Enter, Szóköz, Bal/Jobb/Fel/Le nyilak)
             star.addEventListener('keydown', function(e) {
                 const val = parseInt(this.dataset.value, 10);
                 if (e.key === 'Enter' || e.key === ' ') {
@@ -200,12 +231,14 @@
             });
         });
 
+        // Ha az egér elhagyja a csillagokat, visszaállítja a ténylegesen kiválasztott értéket
         if (starContainer) {
             starContainer.addEventListener('mouseleave', function() {
                 paintStars(currentRating);
             });
         }
 
+        // Beküldéskor letiltja a gombot, hogy ne lehessen duplán elküldeni az értékelést
         const reviewForm = document.getElementById('review-form');
         if (reviewForm) {
             reviewForm.addEventListener('submit', function() {

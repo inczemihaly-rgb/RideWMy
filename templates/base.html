@@ -1,17 +1,39 @@
+<!-- =========================================================================
+     FÁJL: templates/base.html — ALAP SABLON (KÖZÖS FEJLÉC, MENÜ ÉS SCRIPTEK)
+     CTRL+F KERESŐSZAVAK A GYORS NAVIGÁCIÓHOZ:
+       [CSS: ALAP STÍLUSOK]        - Színek, betűtípusok, gombok és kártyák közös stílusa
+       [NAVIGÁCIÓS SÁV]           - Felső menüsor (sticky-top)
+       [LINK: FŐOLDAL LOGÓ]       - RIDEWMY márkajelzés (/)
+       [GOMB: MOBIL MENÜ]         - Hamburger ikon kis képernyőn
+       [LINK: UTAK KERESÉSE]      - Navigáció a kereső oldalra (/search)
+       [LINK: HIRDETÉS FELADÁSA]  - Navigáció új út meghirdetetésére (/create-ride)
+       [GOMB: ÉRTESÍTÉSEK]        - Sárga csengő gomb, ami megnyitja az értesítés ablakot
+       [GOMB: FELHASZNÁLÓI MENÜ]  - Monogramos profil kapszula + lenyíló menü
+       [LINK: PROFILOM]           - Navigáció a profil oldalra (/profile)
+       [LINK: KIJELENTKEZÉS]      - Kilépés a fiókból (/logout)
+       [LINK: REGISZTRÁCIÓ]       - Új fiók létrehozása (/register)
+       [GOMB: BEJELENTKEZÉS]      - Belépés a fiókba (/login)
+       [JS: KÖZÖS SEGÉDFÜGGVÉNYEK]- XSS elleni escapeHtml() és CSRF token lekérő
+     ========================================================================= -->
 <!DOCTYPE html>
 <html lang="hu">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- CSRF biztonsági token a JavaScript alapú (AJAX / fetch) POST kérésekhez -->
     <meta name="csrf-token" content="{{ csrf_token() if csrf_token is defined else '' }}">
+    <!-- Dinamikus oldal-cím: az aloldalak felülírhatják a title blokkal -->
     <title>{% block title %}RIDEWMY{% endblock %}</title>
 
+    <!-- Külső stíluslapok: Bootstrap 5.3 keretrendszer, Bootstrap Ikonok és Google Betűtípusok -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.1/font/bootstrap-icons.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Ide szúrhatnak be az aloldalak saját CSS fájlokat (pl. Leaflet térkép, Flatpickr naptár) -->
     {% block extra_css %}{% endblock %}
 
     <style>
+        /* [CSS: ALAP STÍLUSOK] Globális CSS változók a fő színekhez és lekerekítésekhez */
         :root {
             --primary-purple: #635BFF;
             --primary-hover: #5046e5;
@@ -19,27 +41,32 @@
             --card-radius: 20px;
         }
 
+        /* Oldal alapértelmezett betűtípusa és világosszürke háttere */
         body {
             font-family: 'Plus Jakarta Sans', sans-serif;
             background-color: var(--bg-gray);
             color: #1F2937;
         }
 
+        /* Címsorok egységes tipográfiája */
         h1, h2, h3, h4, h5, .font-bagel {
             font-family: 'Plus Jakarta Sans', sans-serif;
             font-weight: 700;
             letter-spacing: -0.02em;
         }
 
+        /* A RIDEWMY logó egyedi betűtípusa */
         .brand-logo {
             font-family: 'Bagel Fat One', cursive;
         }
 
+        /* Felső navigációs sáv fehér háttere és alsó elválasztó vonala */
         .navbar-custom {
             background-color: #ffffff;
             border-bottom: 1px solid #E5E7EB;
         }
 
+        /* Bejelentkezett felhasználó lekerekített kapszula gombja a jobb felső sarokban */
         .user-pill {
             background-color: #F3F4F6;
             border-radius: 30px;
@@ -50,6 +77,7 @@
             cursor: pointer;
         }
 
+        /* Felhasználó monogramját tartalmazó lila kör */
         .user-avatar-tag {
             background-color: #EDE9FE;
             color: var(--primary-purple);
@@ -63,6 +91,7 @@
             justify-content: center;
         }
 
+        /* Elsődleges lila akciógomb stílusa az egész alkalmazásban */
         .btn-purple {
             background-color: var(--primary-purple);
             color: white;
@@ -78,6 +107,7 @@
             color: white;
         }
 
+        /* Fehér lekerekített kártya konténer */
         .card-custom {
             background: #ffffff;
             border-radius: var(--card-radius);
@@ -85,41 +115,55 @@
             box-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
         }
 
+        /* Ide kerülnek az adott aloldal saját CSS szabályai */
         {% block page_styles %}{% endblock %}
     </style>
 </head>
 <body class="{% block body_class %}{% endblock %}">
 
+    <!-- Jinja2 változók: bejelentkezett felhasználó nevének és az aktív menüpontnak a lekérése -->
     {% set current_user_name = user.full_name if (user is defined and user) else session.get('user_name') %}
     {% set active_page = active_page|default('') %}
 
+    <!-- [NAVIGÁCIÓS SÁV] Görgetéskor is felül rögzített (sticky-top) fejléc -->
     <nav class="navbar navbar-expand-lg navbar-custom sticky-top {% block nav_padding %}py-3{% endblock %}">
         <div class="container" style="max-width: {% block nav_container_width %}1100px{% endblock %};">
+            <!-- [LINK: FŐOLDAL LOGÓ] Kattintásra visszavisz a főoldalra (/) -->
             <a class="navbar-brand brand-logo fs-3 text-dark" href="/">RIDEWMY</a>
+
+            <!-- [GOMB: MOBIL MENÜ] Kisebb képernyőn összecsukja/kinyitja a #navbarNav menüt -->
             <button class="navbar-toggler border-0 shadow-none" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Menü megnyitása">
                 <span class="navbar-toggler-icon"></span>
             </button>
 
             <div class="collapse navbar-collapse justify-content-end mt-2 mt-lg-0" id="navbarNav">
                 <div class="d-flex flex-column flex-lg-row align-items-start align-items-lg-center gap-3 gap-lg-4">
+                    <!-- [LINK: UTAK KERESÉSE] Megnyitja az utazáskereső oldalt (/search) -->
                     <a href="/search" class="nav-link fs-6 {% if active_page == 'search' %}fw-bold text-dark{% else %}fw-medium text-muted{% endif %}">Utak keresése</a>
+                    <!-- [LINK: HIRDETÉS FELADÁSA] Megnyitja az új út meghirdetése oldalt (/create-ride) -->
                     <a href="/create-ride" class="nav-link fs-6 {% if active_page == 'create_ride' %}fw-bold text-dark{% else %}fw-medium text-muted{% endif %}">Hirdetés feladása</a>
 
+                    <!-- Ha a felhasználó BE VAN JELENTKEZVE: értesítések + felhasználói lenyíló menü -->
                     {% if current_user_name %}
                     <div class="d-flex align-items-center gap-2">
+                        <!-- [GOMB: ÉRTESÍTÉSEK] Csak akkor látszik, ha van olvasatlan értesítés; megnyitja a #notificationsModal ablakot -->
                         {% if unread_notifications_count and unread_notifications_count > 0 %}
                         <button type="button" id="nav-notif-btn" data-bs-toggle="modal" data-bs-target="#notificationsModal" class="btn btn-sm rounded-pill px-3 py-1 fw-semibold d-inline-flex align-items-center gap-1" style="background-color: #FEF3C7; color: #B45309; border: 1px solid #FDE68A;" title="Értesítések megnyitása kis ablakban">
                             <i class="bi bi-bell-fill"></i>
                             <span><span id="nav-notif-count">{{ unread_notifications_count }}</span> értesítés</span>
                         </button>
                         {% endif %}
+
+                        <!-- [GOMB: FELHASZNÁLÓI MENÜ] Kattintásra lenyitja a Profilom / Kijelentkezés menüt -->
                         <div class="dropdown">
                             <div class="user-pill" data-bs-toggle="dropdown" aria-expanded="false">
+                                <!-- A felhasználó nevének első 2 betűje nagybetűvel (monogram) -->
                                 <div class="user-avatar-tag">{{ current_user_name.strip()[:2]|upper }}</div>
                                 <span class="fw-semibold small text-dark">{{ current_user_name }}</span>
                             </div>
                             <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 mt-2">
                                 <li>
+                                    <!-- [LINK: PROFILOM] Megnyitja a saját profilt (/profile), és jelzi ha van függőben lévő utasjelentkezés -->
                                     <a class="dropdown-item fw-semibold d-flex justify-content-between align-items-center" href="/profile">
                                         <span><i class="bi bi-person me-2"></i>Profilom</span>
                                         {% if pending_requests_count and pending_requests_count > 0 %}
@@ -127,12 +171,16 @@
                                         {% endif %}
                                     </a>
                                 </li>
+                                <!-- [LINK: KIJELENTKEZÉS] Lezárja a munkamenetet és kilépteti a felhasználót (/logout) -->
                                 <li><a class="dropdown-item text-danger" href="/logout"><i class="bi bi-box-arrow-right me-2"></i>Kijelentkezés</a></li>
                             </ul>
                         </div>
                     </div>
+                    <!-- Ha a felhasználó NINCS BEJELENTKEZVE: Regisztráció és Bejelentkezés gombok -->
                     {% else %}
+                    <!-- [LINK: REGISZTRÁCIÓ] Regisztrációs űrlap megnyitása (/register) -->
                     <a href="/register" class="nav-link fw-medium fs-6 text-muted">Regisztráció</a>
+                    <!-- [GOMB: BEJELENTKEZÉS] Bejelentkezési oldal megnyitása (/login) -->
                     <a href="/login" class="btn btn-purple px-4 py-2 text-decoration-none fs-6">Bejelentkezés</a>
                     {% endif %}
                 </div>
@@ -140,10 +188,14 @@
         </div>
     </nav>
 
+    <!-- Ide kerül az aloldalak fő tartalma -->
     {% block content %}{% endblock %}
 
+    <!-- Bootstrap JavaScript (modális ablakokhoz, lenyíló menükhöz, riasztások bezárásához) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/js/bootstrap.bundle.min.js"></script>
     <script>
+        // [JS: KÖZÖS SEGÉDFÜGGVÉNYEK]
+        // 1. XSS támadás elleni védelem: minden dinamikusan HTML-be írt szöveget megtisztít
         function escapeHtml(str) {
             return String(str ?? '')
                 .replace(/&/g, '&amp;')
@@ -153,13 +205,16 @@
                 .replace(/'/g, '&#39;');
         }
 
+        // 2. Kiolvassa a fejléc meta tagjéből a CSRF tokent az AJAX POST kérésekhez
         function getCsrfToken() {
             const meta = document.querySelector('meta[name="csrf-token"]');
             return meta ? meta.getAttribute('content') : '';
         }
     </script>
+    <!-- Ide kerülnek az egyes aloldalak saját JavaScript kódjai -->
     {% block extra_js %}{% endblock %}
 
+    <!-- Bejelentkezett felhasználónál betölti az értesítések felugró ablakát (_notifications.html) -->
     {% if current_user_name %}
         {% include '_notifications.html' %}
     {% endif %}

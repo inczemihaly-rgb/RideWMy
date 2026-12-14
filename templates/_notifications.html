@@ -1,6 +1,24 @@
+<!-- =========================================================================
+     FÁJL: templates/_notifications.html — ÉRTESÍTÉSEK FELUGRÓ ABLAK (MODAL)
+     (A base.html tölti be minden bejelentkezett felhasználónál)
+     CTRL+F KERESŐSZAVAK A GYORS NAVIGÁCIÓHOZ:
+       [MODAL: ÉRTESÍTÉSEK ABLAK]       - Bootstrap felugró ablak (#notificationsModal)
+       [GOMB: JELENTKEZÉS ELFOGADÁSA]   - Sofőr elfogadja az utas foglalását (AJAX)
+       [GOMB: JELENTKEZÉS ELUTASÍTÁSA]  - Sofőr elutasítja az utas foglalását (AJAX)
+       [GOMB: ÚT BEFEJEZÉSE]            - Sofőr lezárja a lezajlott utat (AJAX)
+       [LINK: ÉRTÉKELÉS ÍRÁSA]          - Utas átlép az értékelés írása oldalra
+       [GOMB: ÖSSZES OLVASOTTNAK]       - Minden értesítés olvasottnak jelölése
+       [JS: EGY ÉRTESÍTÉS OLVASOTT]     - markSingleNotifRead() POST kérés
+       [JS: FOGLALÁS KEZELÉS AJAX]      - handleNotifBookingAction() accept/reject
+       [JS: ÚT BEFEJEZÉS AJAX]          - handleNotifCompleteTrip() POST kérés
+       [JS: ÖSSZES OLVASOTT AJAX]       - markAllNotificationsRead() POST kérés
+     ========================================================================= -->
+
+<!-- [MODAL: ÉRTESÍTÉSEK ABLAK] Kattintásra vagy automatikusan megnyíló értesítési központ -->
 <div class="modal fade" id="notificationsModal" tabindex="-1" aria-labelledby="notificationsModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" style="max-width: 470px;">
         <div class="modal-content border-0 rounded-4 shadow-lg p-2">
+            <!-- Modal fejléc: csengő ikon, olvasatlan értesítések száma és X bezárás gomb -->
             <div class="modal-header border-0 pb-1">
                 <div class="d-flex align-items-center gap-2">
                     <span class="d-inline-flex align-items-center justify-content-center rounded-circle" style="width: 36px; height: 36px; background-color: #FEF3C7; color: #D97706;">
@@ -16,10 +34,12 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Bezárás"></button>
             </div>
 
+            <!-- Modal törzs: olvasatlan értesítések listája -->
             <div class="modal-body" style="max-height: 360px; overflow-y: auto;">
                 {% if unread_notifications %}
                     <div class="d-flex flex-column gap-2" id="notif-items-container">
                         {% for notif in unread_notifications %}
+                        <!-- Értesítés kártya: rákattintva meghívja a markSingleNotifRead() függvényt -->
                         <div id="notif-card-{{ notif.id }}" onclick="markSingleNotifRead('{{ notif.id }}')" class="p-3 rounded-3 border bg-light-subtle" style="cursor: pointer; transition: all 0.15s; border-left: 4px solid #635BFF;">
                             <div class="d-flex align-items-start gap-2">
                                 <div class="mt-1" style="color: #635BFF;">
@@ -34,17 +54,23 @@
                                         {{ notif.message }}
                                     </div>
 
+                                    <!-- 1. TÍPUS: Új utasjelentkezés érkezett -> Elfogadás / Elutasítás gombok helyben -->
                                     {% if notif.booking_pending and notif.booking_id %}
                                     <div id="notif-actions-{{ notif.id }}" class="d-flex gap-2 mt-2 pt-2 border-top" onclick="event.stopPropagation();">
+                                        <!-- [GOMB: JELENTKEZÉS ELFOGADÁSA] AJAX hívás a /booking/<id>/accept végpontra -->
                                         <button type="button" onclick="handleNotifBookingAction({{ notif.booking_id }}, 'accept', '{{ notif.id }}')" class="btn btn-sm px-3 py-1 fw-semibold text-white rounded-3" style="background-color: #635BFF; font-size: 0.78rem;">
                                             <i class="bi bi-check-lg me-1"></i>Elfogadás
                                         </button>
+                                        <!-- [GOMB: JELENTKEZÉS ELUTASÍTÁSA] AJAX hívás a /booking/<id>/reject végpontra -->
                                         <button type="button" onclick="handleNotifBookingAction({{ notif.booking_id }}, 'reject', '{{ notif.id }}')" class="btn btn-sm btn-outline-danger px-3 py-1 fw-semibold rounded-3" style="font-size: 0.78rem;">
                                             <i class="bi bi-x-lg me-1"></i>Elutasítás
                                         </button>
                                     </div>
+
+                                    <!-- 2. TÍPUS: Az út indulási ideje elérkezett -> Sofőr lezárhatja az utat -->
                                     {% elif notif.trip_can_complete and notif.trip_id %}
                                     <div id="notif-complete-actions-{{ notif.id }}" class="d-flex gap-2 mt-2 pt-2 border-top" onclick="event.stopPropagation();">
+                                        <!-- [GOMB: ÚT BEFEJEZÉSE] AJAX hívás a /trip/<id>/complete végpontra -->
                                         <button type="button" onclick="handleNotifCompleteTrip({{ notif.trip_id }}, '{{ notif.id }}')" class="btn btn-sm px-3 py-1 fw-semibold text-white rounded-3" style="background-color: #16A34A; font-size: 0.78rem;">
                                             <i class="bi bi-check-circle me-1"></i>Igen, végeztem
                                         </button>
@@ -52,8 +78,11 @@
                                             Megnyitás
                                         </a>
                                     </div>
+
+                                    <!-- 3. TÍPUS: Út teljesítve -> Értékelés írása gomb az utasnak -->
                                     {% elif notif.is_review_prompt %}
                                     <div class="d-flex gap-2 mt-2 pt-2 border-top" onclick="event.stopPropagation();">
+                                        <!-- [LINK: ÉRTÉKELÉS ÍRÁSA] Olvasottnak jelöli az értesítést és megnyitja a /reviews oldalt -->
                                         <a href="{{ notif.link }}" onclick="markSingleNotifRead('{{ notif.id }}')" class="btn btn-sm px-3 py-1 fw-semibold text-white rounded-3 text-decoration-none" style="background-color: #635BFF; font-size: 0.78rem;">
                                             <i class="bi bi-star-fill me-1"></i>Értékelés írása
                                         </a>
@@ -71,11 +100,13 @@
                 {% endif %}
             </div>
 
+            <!-- Modal lábléc: Bezárás és Összes olvasottnak jelölése gombok -->
             <div class="modal-footer border-0 pt-1 d-flex justify-content-between">
                 <button type="button" class="btn btn-light rounded-3 fw-semibold btn-sm px-3 py-2" data-bs-dismiss="modal">
                     Bezárás
                 </button>
                 {% if unread_notifications %}
+                <!-- [GOMB: ÖSSZES OLVASOTTNAK] Minden értesítést egyszerre olvasottnak jelöl -->
                 <button type="button" id="mark-all-notifs-btn" onclick="markAllNotificationsRead()" class="btn btn-sm px-3 py-2 fw-semibold text-white rounded-3" style="background-color: #635BFF;">
                     <i class="bi bi-check2-all me-1"></i> Összes olvasottnak jelölése
                 </button>
@@ -86,6 +117,7 @@
 </div>
 
 <script>
+    // Segédfüggvény: CSRF token és X-Requested-With fejléc összeállítása az AJAX kérésekhez
     function _notifCsrfHeaders(extra = {}) {
         const meta = document.querySelector('meta[name="csrf-token"]');
         const token = meta ? meta.getAttribute('content') : '';
@@ -93,6 +125,7 @@
         return token ? { 'X-CSRFToken': token, ...baseHeaders } : baseHeaders;
     }
 
+    // XSS elleni szövegtisztítás dinamikus hibaüzenetekhez
     function _notifEscapeHtml(str) {
         return String(str ?? '')
             .replace(/&/g, '&amp;')
@@ -102,6 +135,7 @@
             .replace(/'/g, '&#39;');
     }
 
+    // Frissíti a felső sávban lévő értesítési számlálót; 0 esetén elrejti a sárga gombot
     function updateNavbarNotifCount(delta) {
         const countEl = document.getElementById('nav-notif-count');
         const btnEl = document.getElementById('nav-notif-btn');
@@ -118,6 +152,7 @@
         }
     }
 
+    // Olvasottnak jelölt kártya vizuális elhalványítása és szürke bal szegély beállítása
     function _styleNotifCardRead(card) {
         if (!card) return;
         card.dataset.read = '1';
@@ -125,6 +160,7 @@
         card.style.borderLeftColor = '#D1D5DB';
     }
 
+    // [JS: EGY ÉRTESÍTÉS OLVASOTT] Kattintásra elküldi a POST kérést a /notifications/read/<id> végpontra
     function markSingleNotifRead(notifId) {
         const card = document.getElementById('notif-card-' + notifId);
         if (!card || card.dataset.read === '1') return;
@@ -146,6 +182,7 @@
         });
     }
 
+    // [JS: FOGLALÁS KEZELÉS AJAX] Utasjelentkezés elfogadása ('accept') vagy elutasítása ('reject') oldal-újratöltés nélkül
     function handleNotifBookingAction(bookingId, action, notifId) {
         const actionsBox = document.getElementById('notif-actions-' + notifId);
         if (actionsBox) {
@@ -178,6 +215,7 @@
         });
     }
 
+    // [JS: ÚT BEFEJEZÉS AJAX] Sofőr az értesítésből egy kattintással befejezettnek jelöli az utat
     function handleNotifCompleteTrip(tripId, notifId) {
         const actionsBox = document.getElementById('notif-complete-actions-' + notifId);
         if (actionsBox) {
@@ -206,6 +244,7 @@
         });
     }
 
+    // [JS: ÖSSZES OLVASOTT AJAX] Minden értesítést olvasottnak jelöl a szerveren és bezárja a modált
     function markAllNotificationsRead() {
         fetch('/notifications/read', {
             method: 'POST',
@@ -225,6 +264,7 @@
         .catch(() => {});
     }
 
+    // Ha bejelentkezés után új értesítés várja a felhasználót, automatikusan felnyitja az ablakot
     {% if show_notification_popup %}
     document.addEventListener('DOMContentLoaded', function() {
         const modalEl = document.getElementById('notificationsModal');

@@ -1,14 +1,30 @@
+<!-- =========================================================================
+     FÁJL: templates/ride_details.html — UTAZÁS RÉSZLETEI ÉS HELYFOGLALÁS OLDAL
+     CTRL+F KERESŐSZAVAK A GYORS NAVIGÁCIÓHOZ:
+       [CSS: RÉSZLETEK STÍLUSOK]      - Útvonal idősáv, térkép, foglalási kártya stílusa
+       [BAL OSZLOP: ÚTVONAL ÉS SOFŐR]- Sofőr adatai, Kapcsolat gomb, útvonal, térkép, autó
+       [GOMB: KAPCSOLAT A HIRDETŐVEL]- Megnyitja a #contactDriverModal ablakot
+       [TÉRKÉP: ÚTVONAL ELŐNÉZET]    - Leaflet térkép (#ride-details-map)
+       [JOBB OSZLOP: FOGLALÁS]       - Ár, szabad helyek, foglalási státusz és űrlap
+       [ŰRLAP: HELYFOGLALÁS]         - POST kérés a /book-ride végpontra
+       [GOMB: FOGLALÁS MEGERŐSÍTÉSE] - Helyfoglalás beküldése (#book-ride-btn)
+       [MODAL: KAPCSOLAT]            - Sofőr telefonszáma és e-mail címe (elfogadás után)
+       [JS: ÁRSZÁMÍTÁS ÉS VÁGÓLAP]   - Dinamikus végösszeg és telefonszám/email másolás
+       [JS: TÉRKÉP ÉS OSRM]          - Leaflet térkép és közúti útvonal kirajzolása
+     ========================================================================= -->
 {% extends "base.html" %}
 
 {% block title %}RIDEWMY - Utazás részletei{% endblock %}
 
 {% block extra_css %}
+<!-- Leaflet interaktív térkép stíluslapja -->
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 {% endblock %}
 
 {% block nav_container_width %}1050px{% endblock %}
 
 {% block page_styles %}
+        /* [CSS: RÉSZLETEK STÍLUSOK] */
         .driver-avatar-circle {
             background-color: #E5E7EB;
             width: 48px;
@@ -59,6 +75,7 @@
             color: #111827;
         }
 
+        /* Indulási és érkezési állomásokat összekötő vizuális idővonal */
         .route-step {
             display: flex;
             align-items: flex-start;
@@ -104,6 +121,7 @@
             margin: 3px 0;
         }
 
+        /* Térkép konténer */
         .map-details-wrapper {
             height: 195px;
             border-radius: 14px;
@@ -153,6 +171,7 @@
 {% block content %}
     <div class="container py-5" style="max-width: 1050px;">
 
+        <!-- Szerver oldali visszajelzések -->
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
                 {% for category, message in messages %}
@@ -164,6 +183,7 @@
             {% endif %}
         {% endwith %}
 
+        <!-- Visszalépés az utazáskereső oldalra -->
         <div class="mb-3">
             <a href="/search" class="text-decoration-none fw-semibold small" style="color: var(--primary-purple);">
                 &larr; Vissza az utakhoz
@@ -177,9 +197,11 @@
 
         <div class="row g-4 align-items-start">
 
+            <!-- [BAL OSZLOP: ÚTVONAL ÉS SOFŐR] -->
             <div class="col-lg-7">
                 <div class="card card-custom p-4 p-md-5">
 
+                    <!-- Sofőr neve, csillagos értékelése és Kapcsolat gomb -->
                     <div class="d-flex justify-content-between align-items-center gap-3">
                         <div class="d-flex align-items-center gap-3">
                             <div class="driver-avatar-circle">
@@ -194,6 +216,7 @@
                             </div>
                         </div>
 
+                        <!-- [GOMB: KAPCSOLAT A HIRDETŐVEL] Megnyitja a #contactDriverModal ablakot -->
                         <button type="button" class="btn btn-contact-soft" data-bs-toggle="modal" data-bs-target="#contactDriverModal">
                             Kapcsolat
                         </button>
@@ -201,11 +224,13 @@
 
                     <hr class="text-muted opacity-25 my-4">
 
+                    <!-- Útvonal menetidő és távolság fejléc -->
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h6 class="fw-bold text-dark m-0">Útvonal</h6>
                         <span class="text-muted small">{{ ride.duration }} &bull; {{ ride.distance }}</span>
                     </div>
 
+                    <!-- Indulás és érkezés vizuális idővonala -->
                     <div class="mb-4">
                         <div class="route-step">
                             <div class="route-time">{{ ride.start_hour }}</div>
@@ -231,6 +256,7 @@
                         </div>
                     </div>
 
+                    <!-- [TÉRKÉP: ÚTVONAL ELŐNÉZET] -->
                     <div class="mb-4">
                         <h6 class="fw-bold text-dark small mb-2">Útvonal előnézet</h6>
                         <div class="map-details-wrapper">
@@ -238,6 +264,7 @@
                         </div>
                     </div>
 
+                    <!-- Jármű típusa és rendszáma -->
                     <div class="d-flex align-items-center gap-3 mb-4">
                         <i class="bi bi-car-front text-muted fs-5"></i>
                         <div>
@@ -246,6 +273,7 @@
                         </div>
                     </div>
 
+                    <!-- Utazási feltételek (dohányzás, csomagméret, kisállat) -->
                     <div>
                         <h6 class="fw-bold text-dark small mb-3">Utazási feltételek</h6>
                         <div class="d-flex flex-wrap align-items-center gap-4 small text-muted">
@@ -276,10 +304,12 @@
                 </div>
             </div>
 
+            <!-- [JOBB OSZLOP: FOGLALÁS] Helyfoglalási panel -->
             <div class="col-lg-5">
                 <div class="card card-custom p-4 p-md-5">
                     <h4 class="font-bagel fw-bold text-dark mb-3">Foglalás</h4>
 
+                    <!-- Jegyár és szabad helyek száma -->
                     <div class="d-flex justify-content-between align-items-center mb-4">
                         <div>
                             <span class="fw-bold text-dark fs-3">{{ ride.price_display }} RON</span>
@@ -288,6 +318,7 @@
                         <span class="seats-pill">{{ ride.available_seats }} szabad hely</span>
                     </div>
 
+                    <!-- Ha a bejelentkezett utasnak már van foglalása erre az útra -->
                     {% if ride.booking_state == 'confirmed' %}
                         <div class="p-3 rounded-3 mb-3 small" style="background-color: #ECFDF5; border: 1px solid #A7F3D0; color: #065F46;">
                             <div class="fw-bold mb-1"><i class="bi bi-check-circle-fill me-1"></i> Megerősített foglalásod van ({{ ride.existing_seats }} hely)</div>
@@ -300,6 +331,7 @@
                         </div>
                     {% endif %}
 
+                    <!-- Állapottól függő foglalási vagy kezelési vezérlők -->
                     {% if ride.is_own_ride %}
                         <div class="p-3 rounded-3 mb-3 small text-muted" style="background-color: #F9FAFB; border: 1px solid #E5E7EB;">
                             Ez a saját meghirdetett utazásod. Az utasokat és a részleteket a kezelőfelületen módosíthatod.
@@ -316,6 +348,7 @@
                             <i class="bi bi-lock-fill me-1"></i> Indulás előtt 24 órával a meglévő foglalás már nem módosítható, és újabb hely sem adható hozzá.
                         </div>
                     {% elif ride.available_seats > 0 %}
+                        <!-- [ŰRLAP: HELYFOGLALÁS] -->
                         <form action="/book-ride" method="POST" id="book-ride-form">
                             {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
                             <input type="hidden" name="trip_id" value="{{ ride.id }}">
@@ -333,6 +366,7 @@
 
                             <hr class="text-muted opacity-25 my-3">
 
+                            <!-- Élőben frissülő részösszeg és végösszeg -->
                             <div class="d-flex justify-content-between align-items-center small text-muted mb-2">
                                 <span id="seats-calc-label">1 hely &times; {{ ride.price_display }} RON</span>
                                 <span id="seats-calc-subtotal">{{ ride.price_display }} RON</span>
@@ -343,6 +377,7 @@
                                 <span id="seats-calc-total" class="fw-bold text-dark fs-5">{{ ride.price_display }} RON</span>
                             </div>
 
+                            <!-- [GOMB: FOGLALÁS MEGERŐSÍTÉSE] -->
                             <button type="submit" id="book-ride-btn" class="btn btn-purple w-100">
                                 {% if ride.booking_state != 'none' %}További hely foglalása{% else %}Foglalás megerősítése{% endif %}
                             </button>
@@ -358,6 +393,7 @@
         </div>
     </div>
 
+    <!-- [MODAL: KAPCSOLAT] Sofőr elérhetőségei (csak megerősített foglalás esetén láthatók) -->
     <div class="modal fade" id="contactDriverModal" tabindex="-1" aria-labelledby="contactDriverModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content border-0 rounded-4 p-2">
@@ -375,6 +411,7 @@
                         </p>
 
                         <div class="d-flex flex-column gap-2">
+                            <!-- Telefonszám + közvetlen hívás és vágólapra másolás -->
                             <div class="contact-info-box d-flex justify-content-between align-items-center gap-2">
                                 <div class="d-flex align-items-center gap-3">
                                     <i class="bi bi-telephone-fill text-primary fs-5"></i>
@@ -395,6 +432,7 @@
                                 {% endif %}
                             </div>
 
+                            <!-- E-mail cím + levélküldés és vágólapra másolás -->
                             <div class="contact-info-box d-flex justify-content-between align-items-center gap-2">
                                 <div class="d-flex align-items-center gap-3">
                                     <i class="bi bi-envelope-fill text-primary fs-5"></i>
@@ -460,6 +498,7 @@
 {% block extra_js %}
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script>
+        // [JS: ÁRSZÁMÍTÁS ÉS VÁGÓLAP]
         const pricePerSeat = {{ ride.price_num if ride.price_num is not none else 0 }};
 
         function formatRonAmount(val) {
@@ -467,6 +506,7 @@
             return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
         }
 
+        // Helyek számának módosításakor élőben kiszámolja a végösszeget
         function updateBookingTotal() {
             const selectEl = document.getElementById('seats-select');
             if (!selectEl) return;
@@ -485,6 +525,7 @@
             if (calcTotal) calcTotal.textContent = `${formattedTotal} RON`;
         }
 
+        // Dupla foglalás elleni védelem beküldéskor
         const bookRideForm = document.getElementById('book-ride-form');
         if (bookRideForm) {
             bookRideForm.addEventListener('submit', function() {
@@ -496,6 +537,7 @@
             });
         }
 
+        // Visszajelző zöld pipa megjelenítése sikeres vágólapra másolás után
         function markCopied(btnEl) {
             const originalHtml = btnEl.innerHTML;
             btnEl.innerHTML = '<i class="bi bi-check-lg text-success"></i>';
@@ -504,6 +546,7 @@
             }, 1500);
         }
 
+        // Telefonszám vagy e-mail cím másolása a vágólapra
         function copyContactValue(value, btnEl) {
             if (!value) return;
             if (navigator.clipboard && window.isSecureContext) {
@@ -523,6 +566,7 @@
             document.body.removeChild(tempInput);
         }
 
+        // XSS védelem térkép feliratokhoz
         function safeHtml(str) {
             if (typeof escapeHtml === 'function') return escapeHtml(str);
             return String(str ?? '')
@@ -533,6 +577,7 @@
                 .replace(/'/g, '&#39;');
         }
 
+        // [JS: TÉRKÉP ÉS OSRM] Leaflet térkép és közúti útvonal kirajzolása
         const fromLat = {{ ride.from_lat if ride.from_lat is not none else 46.5425 }};
         const fromLng = {{ ride.from_lng if ride.from_lng is not none else 24.5575 }};
         const toLat = {{ ride.to_lat if ride.to_lat is not none else 46.7712 }};

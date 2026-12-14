@@ -1,14 +1,37 @@
+<!-- =========================================================================
+     FÁJL: templates/create_ride.html — ÚJ UTAZÁS MEGHIRDETÉSE OLDAL
+     CTRL+F KERESŐSZAVAK A GYORS NAVIGÁCIÓHOZ:
+       [CSS: OLDAL STÍLUSOK]       - Beviteli mezők, autocomplete lista, térkép stílusa
+       [FLASH ÜZENETEK]           - Szerver oldali hiba- és figyelmeztető üzenetek
+       [ŰRLAP: ÚT MEGHIRDETÉSE]   - POST kérés a /create-ride backend végpontra
+       [MEZŐ: JÁRMŰ VÁLASZTÓ]     - Meglévő autó kiválasztása vagy új autó rögzítése
+       [KERESŐ: HONNAN TELEPÜLÉS] - Indulási város kereső + X törlés gomb
+       [KERESŐ: HOVÁ TELEPÜLÉS]   - Érkezési város kereső + X törlés gomb
+       [TÉRKÉP: ÚTVONAL ELŐNÉZET] - Leaflet térkép + menetidő, távolság és érkezés sáv
+       [MEZŐ: DÁTUM ÉS IDŐ]       - Flatpickr naptár (alapértelmezett 08:00)
+       [MEZŐ: HELYEK ÉS ÁR]       - Szabad helyek száma és ár / fő (RON)
+       [MEZŐ: UTAZÁSI FELTÉTELEK] - Dohányzás, csomagméret, kisállat beállítása
+       [GOMB: HIRDETÉS KÖZZÉTÉTELE]- Űrlap beküldése gomb (#submit-ride-btn)
+       [JS: ÁR VALIDÁCIÓ]         - Max. 2 tizedesjegy és pozitív szám ellenőrzése
+       [JS: ÚJ AUTÓ MEZŐK]        - Új autó mezők dinamikus megjelenítése/elrejtése
+       [JS: DÁTUMVÁLASZTÓ]        - Flatpickr naptár beállítása és érkezési idő számítás
+       [JS: TÉRKÉP ÉS OSRM]       - Leaflet térkép és OSRM közúti útvonal lekérés
+       [JS: TELEPÜLÉSKERESŐ]      - Szigorú romániai város autocomplete logika
+       [JS: ŰRLAP BEKÜLDÉS]       - Végső ellenőrzés beküldés előtt + töltés spinner
+     ========================================================================= -->
 {% extends "base.html" %}
 {% set active_page = 'create_ride' %}
 
 {% block title %}RIDEWMY - Út meghirdetése{% endblock %}
 
 {% block extra_css %}
+    <!-- Leaflet interaktív térkép és Flatpickr dátumválasztó stíluslapjai -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
 {% endblock %}
 
 {% block page_styles %}
+        /* [CSS: OLDAL STÍLUSOK] */
         :root {
             --bg-gray: #EFEFEF;
             --card-radius: 16px;
@@ -18,11 +41,13 @@
             padding: 12px;
         }
 
+        /* overflow: visible azért szükséges, hogy a településkereső lenyíló listája ne vágódjon le */
         .card-custom {
             box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
             overflow: visible !important;
         }
 
+        /* Egységes szürke beviteli mezők és legördülő listák */
         .form-control-custom, .form-select-custom {
             background-color: #F3F4F6;
             border: 1.5px solid transparent;
@@ -39,6 +64,7 @@
             border-color: var(--primary-purple);
         }
 
+        /* Piros hibajelző keret, ha érvénytelen település marad a mezőben */
         .form-control-custom.is-invalid-city {
             border-color: #DC2626 !important;
             background-color: #FEF2F2 !important;
@@ -48,6 +74,7 @@
             position: relative;
         }
 
+        /* A város mezők jobb szélén megjelenő X (törlés) gomb stílusa */
         .city-clear-btn {
             position: absolute;
             right: 10px;
@@ -66,6 +93,7 @@
             color: #374151;
         }
 
+        /* Településkereső felugró találati lista (dropdown) */
         .autocomplete-results {
             position: absolute;
             top: 100%;
@@ -100,6 +128,7 @@
             font-weight: 600;
         }
 
+        /* Térkép előnézet konténere */
         .preview-map-wrapper {
             height: 220px;
             border-radius: 12px;
@@ -115,6 +144,7 @@
             height: 100%;
         }
 
+        /* Térkép alatti lila sáv (menetidő, távolság, várható érkezés) */
         .route-live-badge {
             background-color: #EDE9FE;
             border-radius: 12px;
@@ -129,6 +159,7 @@
             margin-bottom: 16px;
         }
 
+        /* Új autó adatainak szaggatott keretes doboza */
         .new-car-box {
             background: #F9FAFB;
             border: 1px dashed #D1D5DB;
@@ -137,6 +168,7 @@
             margin-bottom: 16px;
         }
 
+        /* Utazási feltételek doboza */
         .conditions-box {
             background: #F9FAFB;
             border: 1px solid #E5E7EB;
@@ -155,6 +187,7 @@
                 <p class="text-muted small">Oszd meg az utad Románián belül!</p>
             </div>
 
+            <!-- [FLASH ÜZENETEK] Szerver oldali visszajelzések megjelenítése -->
             {% with messages = get_flashed_messages(with_categories=true) %}
                 {% if messages %}
                     {% for category, message in messages %}
@@ -166,13 +199,16 @@
                 {% endif %}
             {% endwith %}
 
+            <!-- Korábbi beküldés értékeinek megtartása hiba esetén -->
             {% set prev_car = request.form.get('car_id', '') %}
             {% set prev_seats = request.form.get('seats', '4') %}
             {% set prev_smoking = request.form.get('smoking_allowed', '0') %}
             {% set prev_luggage = request.form.get('luggage_size', 'small') %}
             {% set prev_pets = request.form.get('pets_allowed', '0') %}
 
+            <!-- [ŰRLAP: ÚT MEGHIRDETÉSE] POST kéréssel elküldi az új hirdetést a /create-ride útvonalra -->
             <form action="/create-ride" method="POST" id="create-ride-form">
+                <!-- Rejtett mezők: CSRF token + GPS koordináták + kiszámított menetidő percekben -->
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() if csrf_token is defined else '' }}">
                 <input type="hidden" id="from-lat" name="from_lat" value="{{ request.form.get('from_lat', '') }}">
                 <input type="hidden" id="from-lng" name="from_lng" value="{{ request.form.get('from_lng', '') }}">
@@ -180,6 +216,7 @@
                 <input type="hidden" id="to-lng" name="to_lng" value="{{ request.form.get('to_lng', '') }}">
                 <input type="hidden" id="duration-minutes" name="duration_minutes" value="{{ request.form.get('duration_minutes', '') }}">
 
+                <!-- [MEZŐ: JÁRMŰ VÁLASZTÓ] Meglévő autó kiválasztása vagy új autó hozzáadása -->
                 <div class="mb-3">
                     <label class="form-label small fw-medium text-secondary">Jármű kiválasztása</label>
                     <select id="car-select" name="car_id" class="form-select form-select-custom" required>
@@ -194,6 +231,7 @@
                     </select>
                 </div>
 
+                <!-- Új autó adatmezői (csak akkor látszik, ha a #car-select értéke "new") -->
                 <div id="new-car-fields" class="new-car-box d-none">
                     <h6 class="fw-bold text-dark small mb-2"><i class="bi bi-plus-circle-fill text-primary me-1"></i> Új autó adatai</h6>
                     <div class="row g-2">
@@ -207,15 +245,18 @@
                             <input type="text" name="new_color" value="{{ request.form.get('new_color', '') }}" class="form-control form-control-custom" placeholder="Szín (pl. Fehér)">
                         </div>
                         <div class="col-6">
+                            <!-- Rendszám nagybetűsítése gépelés közben (max. 7 karakter) -->
                             <input type="text" name="new_plate_num" value="{{ request.form.get('new_plate_num', '') }}" class="form-control form-control-custom" placeholder="Rendszám (pl. HR05XYZ)" maxlength="7" oninput="this.value = this.value.toUpperCase()">
                         </div>
                     </div>
                 </div>
 
+                <!-- [KERESŐ: HONNAN TELEPÜLÉS] Indulási település autocomplete mező -->
                 <div class="mb-3 position-relative" style="overflow: visible;">
                     <label class="form-label small fw-medium text-secondary">Honnan? (Románia)</label>
                     <div class="city-input-group">
                         <input type="text" id="from-input" name="from" value="{{ request.form.get('from', '') }}" class="form-control form-control-custom pe-4" placeholder="Válassz vagy gépelj be egy romániai települést..." autocomplete="off" required>
+                        <!-- [GOMB: HONNAN TÖRLÉS] Kiüríti az indulási mezőt és törli a koordinátákat -->
                         <button type="button" id="from-clear" class="city-clear-btn" title="Törlés"><i class="bi bi-x-circle-fill"></i></button>
                     </div>
                     <div id="from-error" class="text-danger small mt-1 d-none">
@@ -224,10 +265,12 @@
                     <div id="from-results" class="autocomplete-results"></div>
                 </div>
 
+                <!-- [KERESŐ: HOVÁ TELEPÜLÉS] Érkezési település autocomplete mező -->
                 <div class="mb-3 position-relative" style="overflow: visible;">
                     <label class="form-label small fw-medium text-secondary">Hová? (Románia)</label>
                     <div class="city-input-group">
                         <input type="text" id="to-input" name="to" value="{{ request.form.get('to', '') }}" class="form-control form-control-custom pe-4" placeholder="Válassz vagy gépelj be egy romániai települést..." autocomplete="off" required>
+                        <!-- [GOMB: HOVÁ TÖRLÉS] Kiüríti az érkezési mezőt és törli a koordinátákat -->
                         <button type="button" id="to-clear" class="city-clear-btn" title="Törlés"><i class="bi bi-x-circle-fill"></i></button>
                     </div>
                     <div id="to-error" class="text-danger small mt-1 d-none">
@@ -236,16 +279,19 @@
                     <div id="to-results" class="autocomplete-results"></div>
                 </div>
 
+                <!-- [TÉRKÉP: ÚTVONAL ELŐNÉZET] Leaflet térkép konténer -->
                 <div class="preview-map-wrapper">
                     <div id="create-map"></div>
                 </div>
 
+                <!-- Élő menetidő, távolság és várható érkezési idő sáv -->
                 <div id="route-live-info" class="route-live-badge d-none">
                     <div><i class="bi bi-clock-history me-1"></i> Menetidő: <strong id="info-duration">-</strong></div>
                     <div><i class="bi bi-signpost-split me-1"></i> Távolság: <strong id="info-distance">-</strong></div>
                     <div><i class="bi bi-flag me-1"></i> Érkezés: <strong id="info-arrival">-</strong></div>
                 </div>
 
+                <!-- [MEZŐ: DÁTUM ÉS IDŐ] Flatpickr naptárral vezérelt indulási időpont -->
                 <div class="mb-3">
                     <label class="form-label small fw-medium text-secondary">Dátum és idő <span class="text-danger">*</span></label>
                     <input type="text" id="datetime-picker" name="datetime" value="{{ request.form.get('datetime', '') }}" class="form-control form-control-custom bg-white" placeholder="Válassz dátumot és időpontot..." required readonly>
@@ -254,6 +300,7 @@
                     </div>
                 </div>
 
+                <!-- [MEZŐ: HELYEK ÉS ÁR] Szabad helyek száma és jegyár -->
                 <div class="row g-3 mb-3">
                     <div class="col-6">
                         <label class="form-label small fw-medium text-secondary">Szabad helyek száma</label>
@@ -270,6 +317,7 @@
                     </div>
                 </div>
 
+                <!-- [MEZŐ: UTAZÁSI FELTÉTELEK] Dohányzás, csomagméret, kisállat -->
                 <div class="conditions-box">
                     <div class="fw-bold small text-dark mb-2">
                         <i class="bi bi-sliders text-primary me-1"></i> Utazási feltételek
@@ -300,6 +348,7 @@
                     </div>
                 </div>
 
+                <!-- [GOMB: HIRDETÉS KÖZZÉTÉTELE] Elküldi a formot validáció után -->
                 <button type="submit" id="submit-ride-btn" class="btn btn-purple w-100 fs-6 mb-2">
                     Hirdetés közzététele
                 </button>
@@ -313,10 +362,12 @@
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
     <script src="https://npmcdn.com/flatpickr/dist/l10n/hu.js"></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Romániai településadatbázis és kereső függvények (static/js/cities.js) -->
     <script src="{{ url_for('static', filename='js/cities.js') }}"></script>
     <script>
         const DEFAULT_CITY_ERROR_HTML = '<i class="bi bi-exclamation-circle me-1"></i> Kérjük, válassz egy létező romániai települést a listából!';
 
+        // XSS elleni védelem: speciális HTML karakterek cseréje
         function safeEscapeHtml(str) {
             if (typeof escapeHtml === 'function') return escapeHtml(str);
             return String(str ?? '').replace(/[&<>"']/g, function(ch) {
@@ -324,6 +375,7 @@
             });
         }
 
+        // [JS: ÁR VALIDÁCIÓ] Tiltja a '-', '+', 'e' karaktereket, és max. 2 tizedesjegyet enged
         const priceInput = document.getElementById('price-input');
         if (priceInput) {
             priceInput.addEventListener('keydown', function(e) {
@@ -350,6 +402,7 @@
             });
         }
 
+        // [JS: ÚJ AUTÓ MEZŐK] Megjeleníti vagy elrejti az új autó adatmezőit a legördülő lista alapján
         const carSelect = document.getElementById('car-select');
         const newCarFields = document.getElementById('new-car-fields');
         const newCarInputs = newCarFields.querySelectorAll('input');
@@ -372,6 +425,7 @@
         let calculatedDurationMinutes = parseInt(document.getElementById('duration-minutes').value || '0', 10) || 0;
         let routePreviewSeq = 0;
 
+        // [JS: DÁTUMVÁLASZTÓ] Flatpickr naptár: mai naptól választható, megnyitáskor 08:00 az alapértelmezett idő
         const datePicker = flatpickr("#datetime-picker", {
             enableTime: true,
             dateFormat: "Y-m-d H:i",
@@ -393,6 +447,7 @@
             }
         });
 
+        // [JS: TÉRKÉP ÉS OSRM] Leaflet térkép létrehozása Románia középpontjával
         const createMap = L.map('create-map', { zoomControl: true }).setView([46.5425, 24.5575], 7);
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             attribution: '&copy; OpenStreetMap'
@@ -404,12 +459,14 @@
         let toMarker = null;
         let routeLayer = null;
 
+        // Perc átalakítása "X óra Y perc" szöveggé
         function formatDuration(minutes) {
             const hrs = Math.floor(minutes / 60);
             const mins = minutes % 60;
             return hrs > 0 ? (mins > 0 ? `${hrs} óra ${mins} perc` : `${hrs} óra`) : `${mins} perc`;
         }
 
+        // Indulási időpont + menetidő alapján kiszámolja a várható érkezést
         function updateArrivalDisplay(selectedDate) {
             if (!selectedDate || calculatedDurationMinutes <= 0) return;
             const arrivalDate = new Date(selectedDate.getTime() + calculatedDurationMinutes * 60000);
@@ -418,6 +475,7 @@
             document.getElementById('info-arrival').innerText = `${hours}:${minutes}`;
         }
 
+        // Frissíti a menetidő, távolság és érkezés kijelzőt
         function setCalculatedDuration(minutes, distKm) {
             calculatedDurationMinutes = Math.max(1, Math.round(minutes));
             document.getElementById('duration-minutes').value = calculatedDurationMinutes;
@@ -430,6 +488,7 @@
             }
         }
 
+        // Tartalék légvonal alapú idő- és távolságbecslés, ha az OSRM szerver nem válaszol
         function estimateFallbackDuration(fromCoords, toCoords) {
             const R = 6371;
             const dLat = (toCoords[0] - fromCoords[0]) * Math.PI / 180;
@@ -442,6 +501,7 @@
             return { durMins, distKm };
         }
 
+        // Kirajzolja a jelölőket és lekéri a valódi közúti útvonalat az OSRM API-ról
         function updateMapPreview() {
             const seq = ++routePreviewSeq;
             const fromVal = document.getElementById('from-input').value.trim();
@@ -505,6 +565,7 @@
             }
         }
 
+        // [JS: TELEPÜLÉSKERESŐ] Szigorú autocomplete vezérlő: csak érvényes GPS koordinátás települést fogad el
         function createStrictCityAutocomplete(config) {
             const input = document.getElementById(config.inputId);
             const clearBtn = document.getElementById(config.clearId);
@@ -530,6 +591,7 @@
                 errorDiv.classList.add('d-none');
             }
 
+            // Település kiválasztásakor beállítja a nevet, GPS koordinátákat és frissíti a térképet
             function setConfirmedCity(cityObj) {
                 if (!cityObj) return;
                 input.value = cityObj.name;
@@ -549,6 +611,7 @@
                 isConfirmed = false;
             }
 
+            // Találati lista elemeinek felépítése az input alatt
             function renderDropdown(items) {
                 currentMatches = items;
                 activeIndex = -1;
@@ -580,6 +643,7 @@
                 resultsDiv.style.display = 'block';
             }
 
+            // Fel/Le nyíl billentyűs kijelölés kezelése
             function highlightItem(newIdx) {
                 const children = resultsDiv.querySelectorAll('.autocomplete-item');
                 if (!children.length) return;
@@ -591,6 +655,7 @@
                 children[activeIndex].scrollIntoView({ block: 'nearest' });
             }
 
+            // Mező elhagyásakor vagy beküldéskor megpróbálja feloldani a beírt települést
             async function resolveBeforeSubmitOrBlur(showErrorIfInvalid) {
                 errorDiv.innerHTML = DEFAULT_CITY_ERROR_HTML;
                 const rawVal = input.value.trim();
@@ -636,6 +701,7 @@
                 return false;
             }
 
+            // X törlés gomb kattintás eseménye
             clearBtn.addEventListener('click', function() {
                 input.value = '';
                 clearConfirmation();
@@ -647,6 +713,7 @@
                 input.focus();
             });
 
+            // Mezőbe kattintáskor üres érték esetén betölti a leggyakoribb városokat
             input.addEventListener('focus', async function() {
                 const queryRaw = this.value.trim();
                 if (queryRaw.length === 0) {
@@ -664,6 +731,7 @@
                 }
             });
 
+            // Gépelés közbeni szűrés helyi adatbázisból + szerver oldali API keresés
             input.addEventListener('input', function() {
                 clearTimeout(debounceTimer);
                 if (activeAbortController) {
@@ -700,6 +768,7 @@
                 }
             });
 
+            // Billentyűzetes navigáció a lenyíló listában (Nyilak, Enter, Escape)
             input.addEventListener('keydown', function(e) {
                 if (resultsDiv.style.display === 'block' && currentMatches.length > 0) {
                     if (e.key === 'ArrowDown') {
@@ -739,6 +808,7 @@
             return { resolveBeforeSubmitOrBlur };
         }
 
+        // Indulási és érkezési településkereső példányosítása
         const fromController = createStrictCityAutocomplete({
             inputId: 'from-input',
             clearId: 'from-clear',
@@ -761,6 +831,7 @@
             updateMapPreview();
         }
 
+        // [JS: ŰRLAP BEKÜLDÉS] Végső ellenőrzés: érvényes városok, nem azonos célállomás, jövőbeli dátum
         let isSubmittingRide = false;
         document.getElementById('create-ride-form').addEventListener('submit', async function(e) {
             if (isSubmittingRide) return;
@@ -787,6 +858,7 @@
             const tLat = parseFloat(document.getElementById('to-lat').value);
             const tLng = parseFloat(document.getElementById('to-lng').value);
 
+            // Tiltja, ha az indulási és érkezési város koordinátái megegyeznek
             if (!isNaN(fLat) && !isNaN(tLat) && Math.abs(fLat - tLat) < 0.01 && Math.abs(fLng - tLng) < 0.01) {
                 const toErr = document.getElementById('to-error');
                 toErr.innerHTML = '<i class="bi bi-exclamation-circle me-1"></i> Az indulási és érkezési település nem lehet ugyanaz!';
@@ -803,6 +875,7 @@
                 return;
             }
 
+            // Tiltja a múltbeli időpont kiválasztását
             if (datePicker.selectedDates.length > 0 && datePicker.selectedDates[0] <= new Date()) {
                 dateErr.innerHTML = '<i class="bi bi-exclamation-circle me-1"></i> Az indulási időpont nem lehet a múltban!';
                 dateErr.classList.remove('d-none');
@@ -810,6 +883,7 @@
                 return;
             }
 
+            // Duplakattintás elleni védelem: letiltja a gombot és spinner ikont mutat
             isSubmittingRide = true;
             const submitBtn = document.getElementById('submit-ride-btn');
             if (submitBtn) {

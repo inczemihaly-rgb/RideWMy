@@ -1,7 +1,18 @@
+/* =========================================================================
+   FÁJL: static/js/cities.js — KLIENSOLDALI TELEPÜLÉSKERESŐ ÉS GYORSÍTÓTÁR
+   CTRL+F KERESŐSZAVAK A GYORS NAVIGÁCIÓHOZ:
+     [JS: GYORSÍTÓTÁR ÉS SZÖVEG NORMALIZÁLÁS]   - Cache változók, ékezetmentesítés, XSS védelem
+     [JS: VÁROS ALIASOK ÉS DUPLIKÁCIÓ-SZŰRÉS]   - Magyar/román névpárok összevonása és szűrése
+     [JS: NÉPSZERŰ VÁROSOK ELŐTÖLTÉSE]           - /api/cities előtöltés és leggyakoribb városok
+     [JS: HELYI RANGSOROLÁS ÉS SZERVER LEKÉRDEZÉS] - Pontozásos találati lista és API lekérés
+   ========================================================================= */
+
+// [JS: GYORSÍTÓTÁR ÉS SZÖVEG NORMALIZÁLÁS]
 let dynamicCitiesCache = [];
 let popularCitiesLoaded = false;
 let preloadCitiesPromise = null;
 
+// Ékezetek, román speciális karakterek (ș, ț) és felesleges szóközök egységesítése
 function normalizeText(str) {
     if (!str) return "";
     return str
@@ -15,10 +26,12 @@ function normalizeText(str) {
         .trim();
 }
 
+// Szóközök és kötőjelek eltávolítása az összevont egyezésvizsgálathoz (pl. "Csíkszereda" / "Miercurea-Ciuc")
 function compactText(str) {
     return normalizeText(str).replace(/[\s\-]+/g, "");
 }
 
+// HTML speciális karakterek kódolása XSS támadások ellen
 function escapeHtml(str) {
     if (str === null || str === undefined) return "";
     return String(str).replace(/[&<>"']/g, function (ch) {
@@ -32,6 +45,8 @@ function escapeHtml(str) {
     });
 }
 
+// [JS: VÁROS ALIASOK ÉS DUPLIKÁCIÓ-SZŰRÉS]
+// Összegyűjti egy település összes kereshető névváltozatát (magyar, román, aliasok)
 function getCityAliasTokens(city) {
     const tokens = new Set();
     if (city.name) {
@@ -61,6 +76,7 @@ function isGenericSubtitle(sub) {
     return !s || s === "romania";
 }
 
+// Eldönti, hogy két település-objektum ugyanazt a helységet jelöli-e (név, alias vagy koordináta alapján)
 function areSameCityEntry(a, b) {
     const aName = normalizeText(a.name);
     const bName = normalizeText(b.name);
@@ -95,8 +111,9 @@ function areSameCityEntry(a, b) {
     return false;
 }
 
+// Két azonos település rekord adatainak egyesítése, megtartva a részletesebb megyét és névpárt
 function combineTwoCityRecords(existing, incoming) {
-    // Mindig a megyével és magyar névvel rendelkező kanonikus román rekord legyen az elsődleges
+    // Mindig a megyével és magyar névvel rendelkező kanonikus rekord legyen az elsődleges
     const existingIsCanonical = !isGenericSubtitle(existing.subtitle) || Boolean(existing.name_hu);
     const incomingIsCanonical = !isGenericSubtitle(incoming.subtitle) || Boolean(incoming.name_hu);
 
@@ -121,6 +138,7 @@ function combineTwoCityRecords(existing, incoming) {
     };
 }
 
+// Új találatok beolvasztása a böngészőoldali memóriagyorsítótárba
 function mergeCitiesIntoCache(items) {
     if (!Array.isArray(items)) return;
     items.forEach((item) => {
@@ -134,6 +152,7 @@ function mergeCitiesIntoCache(items) {
     });
 }
 
+// Kiszűri a duplikált városokat a szerverről visszakapott listából
 function deduplicateCityResults(items) {
     if (!Array.isArray(items)) return [];
     const deduped = [];
@@ -152,6 +171,8 @@ function deduplicateCityResults(items) {
     return deduped;
 }
 
+// [JS: NÉPSZERŰ VÁROSOK ELŐTÖLTÉSE]
+// Oldalbetöltéskor lekéri a legfeljebb 500 leggyakoribb települést az azonnali kereséshez
 async function preloadPopularCities() {
     if (popularCitiesLoaded) return;
     if (preloadCitiesPromise) return preloadCitiesPromise;
@@ -172,6 +193,7 @@ async function preloadPopularCities() {
     return preloadCitiesPromise;
 }
 
+// Üres keresőmezőre kattintáskor a legnépszerűbb és legfontosabb településeket adja vissza
 function getTopUsedCities(limit = 6) {
     return [...dynamicCitiesCache]
         .sort(
@@ -182,6 +204,8 @@ function getTopUsedCities(limit = 6) {
         .slice(0, limit);
 }
 
+// [JS: HELYI RANGSOROLÁS ÉS SZERVER LEKÉRDEZÉS]
+// A gyorsítótárban lévő városokat pontozza és rendezi a begépelt szöveg egyezése alapján
 function getRankedLocalCities(queryRaw) {
     const qNorm = normalizeText(queryRaw);
     const qComp = compactText(queryRaw);
@@ -237,6 +261,7 @@ function getRankedLocalCities(queryRaw) {
     return scored.slice(0, 15).map(({ _score, ...rest }) => rest);
 }
 
+// Ellenőrzi, hogy van-e már pontos vagy prefix egyezésű jelentős város a helyi cache-ben
 function hasExactLocalCityMatch(queryRaw) {
     const qNorm = normalizeText(queryRaw);
     const qComp = compactText(queryRaw);
@@ -263,6 +288,7 @@ function hasExactLocalCityMatch(queryRaw) {
     });
 }
 
+// Aszinkron településlekérdezés a Flask /api/cities végpontról (megszakítható AbortSignallal)
 async function fetchCitiesFromServer(queryRaw, signal) {
     const res = await fetch(`/api/cities?q=${encodeURIComponent(queryRaw)}&limit=15`, { signal });
     if (!res.ok) return [];

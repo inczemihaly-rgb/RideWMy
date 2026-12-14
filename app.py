@@ -1,3 +1,22 @@
+# =========================================================================
+# FÁJL: app.py — RIDEWMY TELEKOCSI ALKALMAZÁS BACKEND LOGIKA (FLASK)
+# CTRL+F KERESŐSZAVAK A GYORS NAVIGÁCIÓHOZ:
+#   [APP: INICIALIZÁLÁS ÉS CSRF VÉDELEM]          - Flask beállítások, MySQL, CSRF ellenőrzés
+#   [MODELL ÉS KONSTANSOK: CITYSTAT ÉS MEGYÉK]    - Település-statisztika tábla, magyar hónapok/megyék
+#   [SEGÉD: SZÖVEG, MEGYE ÉS TÁVOLSÁG SZÁMÍTÁS]   - Névformázás, ékezetmentesítés, Haversine távolság
+#   [ADATBÁZIS: SÉMA FRISSÍTÉS ÉS SZINKRONIZÁLÁS] - Automatikus ALTER TABLE és város-szinkronizáció
+#   [SEGÉD: VALIDÁCIÓ, ÉRTESÍTÉSEK ÉS ÉRTÉKELÉSEK]- Jelszóerősség, értesítések, sofőr értékelések
+#   [GEOCODING: TELEPÜLÉSKERESŐ ÉS ÚTVONALTERVEZŐ]- Open-Meteo/Photon API, /api/cities, OSRM útvonalak
+#   [ÚTVONAL: ÉRTESÍTÉSEK, FŐOLDAL ÉS KERESÉS]    - /notifications/read, /, /home, /search
+#   [ÚTVONAL: PROFIL ÉS AUTÓ KEZELÉS]            - /profile, /profile/edit, /profile/delete
+#   [ÚTVONAL: UTAZÁS KEZELÉSE ÉS BEFEJEZÉSE]      - /manage-ride/<id>, /trip/<id>/complete
+#   [ÚTVONAL: FOGLALÁSOK KEZELÉSE]                - /booking/accept, /reject, /remove, /update, /cancel
+#   [ÚTVONAL: ÉRTÉKELÉSEK ÉS UTAZÁS RÉSZLETEI]    - /reviews, /ride/<id>, /book-ride
+#   [ÚTVONAL: ÚT MEGHIRDETÉSE]                    - /create-ride
+#   [ÚTVONAL: HITELESÍTÉS ÉS JELSZÓ-VISSZAÁLLÍTÁS]- /login, /forgot-password/*, /register, /logout
+# =========================================================================
+
+# [APP: INICIALIZÁLÁS ÉS CSRF VÉDELEM]
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 import math
@@ -22,10 +41,12 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 db.init_app(app)
 
+# Párhuzamos szálkezelő külső geokódoló és OSRM útvonal-lekérdezésekhez
 GEOCODE_EXECUTOR = ThreadPoolExecutor(max_workers=10)
 
 
 def get_csrf_token():
+    """Munkamenethez kötött CSRF token generálása vagy lekérése."""
     token = session.get('_csrf_token')
     if not token:
         token = secrets.token_hex(32)
@@ -38,6 +59,7 @@ app.jinja_env.globals['csrf_token'] = get_csrf_token
 
 @app.before_request
 def protect_csrf():
+    """Minden módosító HTTP kérés (POST, PUT, DELETE, PATCH) CSRF tokenjének ellenőrzése."""
     if request.method in ('POST', 'PUT', 'DELETE', 'PATCH'):
         if request.endpoint == 'api_track_city':
             return
@@ -54,7 +76,9 @@ def protect_csrf():
             abort(400, description="Érvénytelen vagy lejárt biztonsági token (CSRF). Frissítsd az oldalt és próbáld újra!")
 
 
+# [MODELL ÉS KONSTANSOK: CITYSTAT ÉS MEGYÉK]
 class CityStat(db.Model):
+    """Települések kétnyelvű neveit, koordinátáit és népszerűségi mutatóit tároló gyorsítótár tábla."""
     __tablename__ = 'city_stats'
 
     id = db.Column(db.Integer, primary_key=True, autoincrement=True)
@@ -75,6 +99,7 @@ DAYS_HU = ["hétfő", "kedd", "szerda", "csütörtök", "péntek", "szombat", "v
 MONTHS_HU = ["", "január", "február", "március", "április", "május", "június",
              "július", "augusztus", "szeptember", "október", "november", "december"]
 
+# Román megyenevek egységes magyar elnevezésre fordítása
 COUNTY_TO_HU = {
     "alba": "Fehér megye",
     "feher": "Fehér megye",
@@ -147,6 +172,7 @@ COUNTY_TO_HU = {
 }
 
 
+# [SEGÉD: SZÖVEG, MEGYE ÉS TÁVOLSÁG SZÁMÍTÁS]
 def format_price_ron(val):
     """Formázza az árat: egész szám esetén tizedesjegy nélkül, különben legfeljebb 2 tizedessel."""
     try:
@@ -159,6 +185,7 @@ def format_price_ron(val):
 
 
 def normalize_city_key(text_val):
+    """Ékezetek és speciális román/magyar karakterek eltávolítása a keresési kulcshoz."""
     if not text_val:
         return ""
     s = unicodedata.normalize('NFD', str(text_val))
@@ -172,6 +199,7 @@ def compact_city_key(text_val):
 
 
 def clean_county_label(raw_sub):
+    """Megyenév tisztítása ('Județul' előtag levágása és magyarosítás)."""
     if not raw_sub:
         return "Románia"
     s = re.sub(r'^(Județul|Judetul|Municipiul)\s+', '', str(raw_sub).strip(), flags=re.IGNORECASE)
@@ -208,6 +236,7 @@ def has_romanian_diacritics(name_str):
 
 
 def merge_aliases(existing_aliases_str, new_names):
+    """Összefűzi és '|token|' formátumban rendezi egy város összes névváltozatát."""
     tokens = set()
     if existing_aliases_str:
         for part in existing_aliases_str.split('|'):
@@ -233,6 +262,7 @@ def merge_aliases(existing_aliases_str, new_names):
 
 
 def haversine_km(lat1, lon1, lat2, lon2):
+    """Két GPS koordináta közötti légvonalbeli távolság kiszámítása kilométerben."""
     R = 6371.0
     phi1, phi2 = math.radians(lat1), math.radians(lat2)
     dphi = math.radians(lat2 - lat1)
@@ -243,6 +273,7 @@ def haversine_km(lat1, lon1, lat2, lon2):
 
 
 def find_existing_city_record(norm_name, county_label, lat=None, lng=None, alt_norm_names=None):
+    """Megkeresi az adatbázisban már létező településrekordot név, alias, megye vagy GPS közelség alapján."""
     lookup_norms = {n for n in ([norm_name] + list(alt_norm_names or [])) if n}
     if not lookup_norms:
         return None
@@ -286,7 +317,9 @@ def find_existing_city_record(norm_name, county_label, lat=None, lng=None, alt_n
     return candidates[0]
 
 
+# [ADATBÁZIS: SÉMA FRISSÍTÉS ÉS SZINKRONIZÁLÁS]
 def ensure_schema_updates():
+    """Induláskor ellenőrzi és szükség esetén bővíti a meglévő MySQL táblák oszlopait."""
     try:
         inspector = inspect(db.engine)
         tables = inspector.get_table_names()
@@ -348,6 +381,7 @@ def ensure_schema_updates():
 
 
 def cleanup_and_sync_city_stats():
+    """Egységesíti a magyar/román városneveket, összevonja a duplikátumokat és szinkronizál az utakkal."""
     try:
         all_rows = CityStat.query.all()
         for r in all_rows:
@@ -442,6 +476,7 @@ with app.app_context():
 
 
 def track_city_activity(name, lat=None, lng=None, subtitle="Románia", is_ride_creation=False, name_hu=None, commit=True):
+    """Növeli egy település keresési vagy útmeghirdetési népszerűségi számlálóját."""
     if not name or not name.strip():
         return
     clean_name = name.strip()
@@ -493,7 +528,9 @@ def track_city_activity(name, lat=None, lng=None, subtitle="Románia", is_ride_c
             db.session.rollback()
 
 
+# [SEGÉD: VALIDÁCIÓ, ÉRTESÍTÉSEK ÉS ÉRTÉKELÉSEK]
 def format_full_name(raw_name):
+    """Teljes név minden szavának nagy kezdőbetűvel történő formázása."""
     if not raw_name:
         return ""
     parts = re.split(r'(\s+|-)', raw_name.strip())
@@ -507,6 +544,7 @@ def format_full_name(raw_name):
 
 
 def validate_password_strength(password):
+    """Jelszóerősség ellenőrzése: min. 8 karakter, kis- és nagybetű, szám és speciális karakter."""
     if not password or len(password) < 8:
         return False, "A jelszónak legalább 8 karakter hosszúnak kell lennie."
     if not any(ch.isupper() for ch in password):
@@ -521,6 +559,7 @@ def validate_password_strength(password):
 
 
 def create_notification(user_id, title, message, link='/profile', icon='bi-bell-fill', booking_id=None, trip_id=None):
+    """Új rendszerértesítés létrehozása adott felhasználó számára."""
     if not user_id:
         return
     notif = Notification(
@@ -537,6 +576,7 @@ def create_notification(user_id, title, message, link='/profile', icon='bi-bell-
 
 
 def get_driver_rating_info(driver_id):
+    """Kiszámítja a sofőr átlagos értékelését és az értékelések darabszámát."""
     try:
         driver_trips = Trip.query.filter_by(driver_id=driver_id).all()
         driver_trip_ids = [t.trip_id for t in driver_trips]
@@ -561,6 +601,7 @@ def get_driver_rating_info(driver_id):
 
 
 def check_and_notify_completed_trips(user_id):
+    """Értesíti a sofőrt, ha egy meghirdetett útjának becsült érkezési ideje már eltelt."""
     if not user_id:
         return
     now = datetime.now()
@@ -592,6 +633,7 @@ def check_and_notify_completed_trips(user_id):
 
 @app.context_processor
 def inject_pending_notifications():
+    """Minden Jinja sablon számára elérhetővé teszi az olvasatlan értesítéseket és függő jelentkezéseket."""
     pending_count = 0
     unread_notifs_data = []
     show_popup = False
@@ -704,7 +746,9 @@ def format_duration_hu(minutes):
     return f"{mins} perc"
 
 
+# [GEOCODING: TELEPÜLÉSKERESŐ ÉS ÚTVONALTERVEZŐ]
 def compute_settlement_importance(population=0, feature_code="", place_type=""):
+    """Település jelentőségének pontozása lakosságszám és közigazgatási rang (város, megyeszékhely, falu) alapján."""
     pop = int(population or 0)
     fc = (feature_code or "").upper()
     pt = (place_type or "").lower()
@@ -733,6 +777,7 @@ def compute_settlement_importance(population=0, feature_code="", place_type=""):
 
 
 def _query_open_meteo_ro(q_str, lang):
+    """Romániai települések lekérdezése Open-Meteo Geocoding API-ból (magyar vagy román nyelven)."""
     results = []
     try:
         url = (
@@ -772,6 +817,7 @@ def _query_open_meteo_ro(q_str, lang):
 
 
 def _query_photon_settlements(q_str):
+    """Romániai települések lekérdezése Komoot Photon (OpenStreetMap) API-ból."""
     results = []
     try:
         url = (
@@ -822,6 +868,7 @@ def _query_photon_settlements(q_str):
 
 
 def _reverse_photon_ro_name(lat, lng):
+    """Koordináta alapján visszakeresi a hivatalos román településnevet."""
     try:
         url = f"https://photon.komoot.io/reverse?lon={float(lng)}&lat={float(lat)}"
         req = urllib.request.Request(url, headers={'User-Agent': 'RideWmyCarpool/1.0'})
@@ -847,6 +894,7 @@ def _reverse_photon_ro_name(lat, lng):
 
 
 def fetch_and_cache_geocoded_cities(query_raw, limit=15):
+    """Párhuzamosan lekérdezi a külső geokódolókat, párosítja a magyar-román neveket és elmenti a DB-be."""
     q_clean = query_raw.strip()
     q_norm = normalize_city_key(q_clean)
     q_comp = compact_city_key(q_clean)
@@ -1092,6 +1140,7 @@ def q_compact_match(q_comp, tokens):
 
 
 def resolve_romanian_city(city_name):
+    """Településnév feloldása (név, szélesség, hosszúság) hármasra helyi DB-ből vagy külső API-ból."""
     norm = normalize_city_key(city_name)
     comp = compact_city_key(city_name)
     if not comp:
@@ -1127,6 +1176,7 @@ def resolve_romanian_city(city_name):
 
 
 def localize_city_name(raw_city, lat=None, lng=None):
+    """Visszaadja a település egységesített magyar/elsődleges nevét a megjelenítéshez."""
     if not raw_city:
         return ""
     clean = raw_city.strip()
@@ -1143,6 +1193,7 @@ def localize_city_name(raw_city, lat=None, lng=None):
 
 
 def get_city_search_variants(raw_query):
+    """Egy keresett város összes magyar és román névváltozatát visszaadja SQL LIKE szűréshez."""
     clean_q = (raw_query or '').strip()
     norm = normalize_city_key(clean_q)
     comp = compact_city_key(clean_q)
@@ -1194,6 +1245,7 @@ def get_city_search_variants(raw_query):
 # --- DINAMIKUS TELEPÜLÉS API ---
 @app.route('/api/cities', methods=['GET'])
 def api_cities():
+    """AJAX végpont a városkereső autocomplete mezőkhöz."""
     q_raw = request.args.get('q', '').strip()
     q_norm = normalize_city_key(q_raw)
     q_comp = compact_city_key(q_raw)
@@ -1331,6 +1383,7 @@ def api_cities():
 
 @app.route('/api/cities/track', methods=['POST'])
 def api_track_city():
+    """Település kiválasztásának naplózása népszerűségi statisztikához."""
     data = request.get_json(silent=True) or {}
     track_city_activity(
         name=data.get('name', ''),
@@ -1348,6 +1401,7 @@ ROUTE_CACHE = {}
 
 
 def calculate_route_info(f_lat, f_lng, t_lat, t_lng):
+    """Közúti menetidő (perc) és távolság (km) lekérése OSRM API-ból, hiba esetén légvonalbeli becsléssel."""
     key = (round(float(f_lat), 4), round(float(f_lng), 4), round(float(t_lat), 4), round(float(t_lng), 4))
     if key in ROUTE_CACHE:
         return ROUTE_CACHE[key]
@@ -1373,6 +1427,7 @@ def calculate_route_info(f_lat, f_lng, t_lat, t_lng):
 
 
 def prewarm_route_cache(trips):
+    """Több utazás útvonaladatainak párhuzamos előtöltése a gyorsabb oldalbetöltésért."""
     uncached_coords = set()
     for trip in trips:
         f_lat = float(trip.start_latitude) if trip.start_latitude else 46.5425
@@ -1401,6 +1456,7 @@ def prewarm_route_cache(trips):
 
 
 def get_trip_timing(trip):
+    """Visszaadja egy utazás indulási/érkezési óráját, formázott menetidejét és távolságát."""
     f_lat = float(trip.start_latitude) if trip.start_latitude else 46.5425
     f_lng = float(trip.start_longitude) if trip.start_longitude else 24.5575
     t_lat = float(trip.destination_latitude) if trip.destination_latitude else 46.7712
@@ -1424,6 +1480,7 @@ def get_trip_timing(trip):
 
 
 def get_rides_data_list(trips):
+    """Trip objektumok listáját alakítja át frontend-kompatibilis szótárlistává."""
     prewarm_route_cache(trips)
     rides_data = []
     rating_cache = {}
@@ -1456,9 +1513,10 @@ def get_rides_data_list(trips):
     return rides_data
 
 
-# --- ÉRTESÍTÉSEK KEZELÉSE ---
+# [ÚTVONAL: ÉRTESÍTÉSEK, FŐOLDAL ÉS KERESÉS]
 @app.route('/notifications/read', methods=['POST'])
 def mark_all_notifications_read():
+    """Összes olvasatlan értesítés megjelölése olvasottként."""
     user_id = session.get('user_id')
     if user_id:
         Notification.query.filter_by(user_id=user_id, is_read=False).update({"is_read": True})
@@ -1469,6 +1527,7 @@ def mark_all_notifications_read():
 
 @app.route('/notifications/read/<notif_id>', methods=['GET', 'POST'])
 def read_single_notification(notif_id):
+    """Egy adott értesítés olvasottnak jelölése és átirányítás a céloldalra."""
     user_id = session.get('user_id')
     if not user_id:
         if request.method == 'POST':
@@ -1490,10 +1549,10 @@ def read_single_notification(notif_id):
     return redirect(url_for('home'))
 
 
-# --- FŐOLDAL ---
 @app.route('/')
 @app.route('/home')
 def home():
+    """Főoldal megjelenítése 3 véletlenszerűen kiválasztott aktív úttal."""
     now = datetime.now()
     trips_from_db = Trip.query.filter(
         Trip.available_seats > 0,
@@ -1505,9 +1564,9 @@ def home():
     return render_template('home.html', rides=random_rides)
 
 
-# --- UTAK KERESÉSE ---
 @app.route('/search')
 def search():
+    """Utak keresése indulási/érkezési város, dátum és kívánt utasszám alapján."""
     now = datetime.now()
     from_query = request.args.get('from', '').strip()
     to_query = request.args.get('to', '').strip()
@@ -1553,9 +1612,10 @@ def search():
     return render_template('index.html', rides=rides_data)
 
 
-# --- PROFIL OLDAL ---
+# [ÚTVONAL: PROFIL ÉS AUTÓ KEZELÉS]
 @app.route('/profile')
 def profile():
+    """Felhasználói profiloldal: saját adatok, autó, foglalások, meghirdetett utak és értékelések."""
     if 'user_id' not in session:
         flash("A profil megtekintéséhez kérjük, jelentkezz be!", "warning")
         return redirect(url_for('login'))
@@ -1736,6 +1796,7 @@ def profile():
 
 @app.route('/profile/edit', methods=['POST'])
 def edit_profile():
+    """Személyes adatok (név, telefonszám) és az elsődleges autó adatainak frissítése."""
     if 'user_id' not in session:
         return redirect(url_for('login'))
 
@@ -1804,6 +1865,7 @@ def edit_profile():
 
 @app.route('/profile/delete', methods=['POST'])
 def delete_profile():
+    """Felhasználói fiók végleges törlése és a jövőbeli foglalások helyeinek felszabadítása."""
     if 'user_id' not in session:
         return redirect(url_for('login'))
 
@@ -1821,9 +1883,10 @@ def delete_profile():
     return redirect(url_for('home'))
 
 
-# --- UTAZÁS KEZELÉSE ---
+# [ÚTVONAL: UTAZÁS KEZELÉSE ÉS BEFEJEZÉSE]
 @app.route('/manage-ride/<int:trip_id>', methods=['GET', 'POST'])
 def manage_ride(trip_id):
+    """Sofőr utazáskezelő felülete: időpont, ár, helyek, feltételek módosítása és utasok kezelése."""
     if 'user_id' not in session:
         flash("Az utazás kezeléséhez kérjük, jelentkezz be!", "warning")
         return redirect(url_for('login'))
@@ -1952,6 +2015,7 @@ def manage_ride(trip_id):
             new_p_txt = "Hozható" if new_pets else "Nem hozható"
             changes.append(f"Kisállat: {old_p_txt} → {new_p_txt}")
 
+        # Értesítés küldése a jelentkezett utasoknak, ha az út paraméterei megváltoztak
         if changes:
             booked_users = {b.pasinger_id for b in trip.bookings if b.pasinger_id}
             details_text = " • ".join(changes)
@@ -2007,9 +2071,9 @@ def manage_ride(trip_id):
     )
 
 
-# --- ÚT BEFEJEZÉSE ---
 @app.route('/trip/<int:trip_id>/complete', methods=['POST'])
 def complete_trip(trip_id):
+    """Utazás befejezettnek jelölése a sofőr által, és értékelési értesítés küldése az utasoknak."""
     is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
     if 'user_id' not in session:
         if is_ajax:
@@ -2072,8 +2136,10 @@ def complete_trip(trip_id):
     return redirect(url_for('manage_ride', trip_id=trip_id))
 
 
+# [ÚTVONAL: FOGLALÁSOK KEZELÉSE]
 @app.route('/booking/<int:booking_id>/accept', methods=['POST'])
 def accept_booking(booking_id):
+    """Utas foglalási kérelmének jóváhagyása a sofőr által."""
     is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
     if 'user_id' not in session:
         if is_ajax:
@@ -2109,6 +2175,7 @@ def accept_booking(booking_id):
 
 @app.route('/booking/<int:booking_id>/reject', methods=['POST'])
 def reject_booking(booking_id):
+    """Utas foglalási kérelmének elutasítása és a lefoglalt helyek felszabadítása."""
     is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
     if 'user_id' not in session:
         if is_ajax:
@@ -2146,9 +2213,9 @@ def reject_booking(booking_id):
     return redirect(url_for('profile'))
 
 
-# --- UTAS ELTÁVOLÍTÁSA (24 ÓRÁS SZABÁLY) ---
 @app.route('/booking/<int:booking_id>/remove', methods=['POST'])
 def remove_passenger(booking_id):
+    """Már elfogadott utas eltávolítása az utazásról (csak indulás előtt >24 órával lehetséges)."""
     if 'user_id' not in session:
         return redirect(url_for('login'))
 
@@ -2188,9 +2255,9 @@ def remove_passenger(booking_id):
     return redirect(url_for('profile'))
 
 
-# --- FOGLALT HELYEK SZÁMÁNAK MÓDOSÍTÁSA (24 ÓRÁS SZABÁLY) ---
 @app.route('/update-booking/<int:booking_id>', methods=['POST'])
 def update_booking(booking_id):
+    """Utas által lefoglalt helyek számának növelése vagy csökkentése (24 órás szabállyal)."""
     if 'user_id' not in session:
         return redirect(url_for('login'))
 
@@ -2297,9 +2364,9 @@ def update_booking(booking_id):
     return redirect(url_for('profile'))
 
 
-# --- FOGLALÁS LEMONDÁSA (24 ÓRÁS ÉS TELJESÍTÉSI KORLÁTTAL) ---
 @app.route('/cancel-booking/<int:booking_id>', methods=['POST'])
 def cancel_booking(booking_id):
+    """Foglalás lemondása az utas által (indulás előtt >24 órával lehetséges)."""
     is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
     if 'user_id' not in session:
         if is_ajax:
@@ -2358,6 +2425,7 @@ def cancel_booking(booking_id):
 
 @app.route('/delete-trip/<int:trip_id>', methods=['POST'])
 def delete_trip(trip_id):
+    """Meghirdetett utazás törlése a sofőr által, értesítve az összes érintett utast."""
     if 'user_id' not in session:
         return redirect(url_for('login'))
 
@@ -2383,9 +2451,10 @@ def delete_trip(trip_id):
     return redirect(url_for('profile', tab='hosted'))
 
 
-# --- ÉRTÉKELÉSEK ---
+# [ÚTVONAL: ÉRTÉKELÉSEK ÉS UTAZÁS RÉSZLETEI]
 @app.route('/reviews', methods=['GET', 'POST'])
 def reviews():
+    """Sofőr értékelése egy lezajlott és jóváhagyott utazás után."""
     if 'user_id' not in session:
         flash("Értékelés írásához kérjük, jelentkezz be!", "warning")
         return redirect(url_for('login'))
@@ -2480,9 +2549,9 @@ def reviews():
     )
 
 
-# --- UTAZÁS RÉSZLETEI ---
 @app.route('/ride/<int:trip_id>')
 def ride_details(trip_id):
+    """Utazás részletes adatlapja térképpel, utazási feltételekkel és foglalási űrlappal."""
     trip = db.session.get(Trip, trip_id)
     if not trip:
         return redirect(url_for('search'))
@@ -2517,6 +2586,7 @@ def ride_details(trip_id):
     is_within_24h = bool(trip.departure_time and (trip.departure_time - now) <= timedelta(hours=24))
     can_modify_booking = (not is_within_24h) and (not bool(trip.is_completed))
 
+    # Elérhetőségek (telefon, e-mail) csak jóváhagyott foglalás esetén láthatók
     can_view_contact = (booking_state == "confirmed") or is_own_ride
     driver_phone = (trip.driver.phone or "Nincs megadva") if (can_view_contact and trip.driver) else None
     driver_email = (trip.driver.email or "Nincs megadva") if (can_view_contact and trip.driver) else None
@@ -2569,9 +2639,9 @@ def ride_details(trip_id):
     return render_template('ride_details.html', ride=ride_detail, user=current_user)
 
 
-# --- FOGLALÁS VÉGREHAJTÁSA ---
 @app.route('/book-ride', methods=['POST'])
 def book_ride():
+    """Hely(ek) lefoglalása az utazásra tranzakciós zárolással (with_for_update)."""
     if 'user_id' not in session:
         flash("Foglaláshoz kérjük, jelentkezz be!", "warning")
         return redirect(url_for('login'))
@@ -2676,9 +2746,10 @@ def book_ride():
     return redirect(url_for('ride_details', trip_id=trip_id))
 
 
-# --- ÚT MEGHIRDETÉSE ---
+# [ÚTVONAL: ÚT MEGHIRDETÉSE]
 @app.route('/create-ride', methods=['GET', 'POST'])
 def create_ride():
+    """Új telekocsi út meghirdetése, opcionális új autó rögzítésével és város-koordináta feloldással."""
     if 'user_id' not in session:
         flash("Út meghirdetéséhez kérjük, jelentkezz be!", "warning")
         return redirect(url_for('login'))
@@ -2857,9 +2928,10 @@ def create_ride():
     return render_template('create_ride.html', cars=user_cars)
 
 
-# --- BEJELENTKEZÉS ---
+# [ÚTVONAL: HITELESÍTÉS ÉS JELSZÓ-VISSZAÁLLÍTÁS]
 @app.route('/login', methods=['GET', 'POST'])
 def login():
+    """Felhasználói bejelentkezés e-mail címmel és jelszóval."""
     if request.method == 'POST':
         email = request.form.get('email', '').strip().lower()
         password = request.form.get('password', '')
@@ -2882,9 +2954,9 @@ def login():
     return render_template('login.html')
 
 
-# --- ELFELEJTETT JELSZÓ ---
 @app.route('/forgot-password/question', methods=['POST'])
 def forgot_password_question():
+    """Elfelejtett jelszó 1. lépés: a fiókhoz tartozó biztonsági kérdés lekérése."""
     data = request.get_json(silent=True) or request.form
     email = (data.get('email') or '').strip().lower()
 
@@ -2910,6 +2982,7 @@ def forgot_password_question():
 
 @app.route('/forgot-password/reset', methods=['POST'])
 def forgot_password_reset():
+    """Elfelejtett jelszó 2. lépés: biztonsági válasz ellenőrzése és új jelszó beállítása."""
     data = request.get_json(silent=True) or request.form
     email = (data.get('email') or '').strip().lower()
     security_answer = data.get('security_answer') or ''
@@ -2943,9 +3016,9 @@ def forgot_password_reset():
     })
 
 
-# --- REGISZTRÁCIÓ ---
 @app.route('/register', methods=['GET', 'POST'])
 def register():
+    """Új felhasználói fiók regisztrációja telefonszám- és jelszóerősség-ellenőrzéssel."""
     if request.method == 'POST':
         full_name = format_full_name(request.form.get('full_name', '').strip())
         email = request.form.get('email', '').strip().lower()
@@ -2992,9 +3065,9 @@ def register():
     return render_template('register.html')
 
 
-# --- KIJELENTKEZÉS ---
 @app.route('/logout')
 def logout():
+    """Munkamenet törlése és kijelentkeztetés."""
     session.clear()
     flash("Sikeresen kijelentkeztél.", "info")
     return redirect(url_for('login'))

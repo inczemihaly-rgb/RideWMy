@@ -1,8 +1,26 @@
+<!-- =========================================================================
+     FÁJL: templates/manage_ride.html — MEGHIRDETETT UTAZÁS KEZELÉSE (SOFŐR)
+     CTRL+F KERESŐSZAVAK A GYORS NAVIGÁCIÓHOZ:
+       [CSS: OLDAL STÍLUSOK]         - Beviteli mezők, térkép, akciógombok és jelvények
+       [FLASH ÜZENETEK]             - Szerver oldali visszajelzések
+       [FEJLÉC ÉS ÚT BEFEJEZÉSE]    - Vissza link, útvonal cím és "Út befejezése" gomb
+       [ŰRLAP: UTAZÁS MÓDOSÍTÁSA]   - POST kérés a /manage-ride/<id> végpontra
+       [TÉRKÉP: ÚTVONAL ELŐNÉZET]   - Leaflet térkép + menetidő és távolság kijelzése
+       [MEZŐ: DÁTUM ÉS IDŐ]         - Flatpickr naptár (indulás előtt 24 órával zárolva)
+       [MEZŐ: HELYEK ÉS ÁR]         - Szabad helyek és jegyár módosítása
+       [MEZŐ: UTAZÁSI FELTÉTELEK]   - Dohányzás, csomagméret, kisállat módosítása
+       [GOMB: MENTÉS ÉS TÖRLÉS]     - Módosítások mentése + Utazás törlése modal nyitása
+       [SZEKCIÓ: UTASOK LISTÁJA]    - Jelentkezett utasok kezelése (elfogadás/elutasítás/törlés)
+       [MODAL: UTAZÁS TÖRLÉSE]      - Megerősítő felugró ablak a hirdetés törléséhez
+       [JS: ÁR ÉS NAPTÁR VALIDÁCIÓ] - Ár formázás és Flatpickr inicializálás
+       [JS: TÉRKÉP ÉS OSRM]         - Leaflet térkép és közúti útvonal lekérdezés
+     ========================================================================= -->
 {% extends "base.html" %}
 
 {% block title %}RIDEWMY - Utazás kezelése{% endblock %}
 
 {% block extra_css %}
+<!-- Leaflet interaktív térkép és Flatpickr dátumválasztó stíluslapjai -->
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
 {% endblock %}
@@ -10,6 +28,8 @@
 {% block nav_container_width %}1050px{% endblock %}
 
 {% block page_styles %}
+        /* [CSS: OLDAL STÍLUSOK] */
+        /* Beviteli mezők és letiltott (disabled) állapotuk stílusa */
         .form-control-custom, .form-select-custom {
             background-color: #F3F4F6;
             border: none;
@@ -30,6 +50,7 @@
             cursor: not-allowed;
         }
 
+        /* Bal oldali ikonnal ellátott beviteli mezők */
         .input-icon-wrapper {
             position: relative;
         }
@@ -49,6 +70,7 @@
             padding-left: 40px;
         }
 
+        /* Térkép előnézet konténer */
         .map-manage-wrapper {
             height: 185px;
             border-radius: 14px;
@@ -66,6 +88,7 @@
             font-size: 0.92rem;
         }
 
+        /* Zöld "Út befejezése" gomb */
         .btn-complete-ride {
             background-color: #16A34A;
             color: white;
@@ -82,6 +105,7 @@
             color: white;
         }
 
+        /* Halványpiros "Utazás törlése" gomb */
         .btn-delete-soft {
             background-color: #FEE2E2;
             color: #DC2626;
@@ -98,6 +122,7 @@
             color: #B91C1C;
         }
 
+        /* Utas jelentkezés elutasítása gomb */
         .btn-reject-outline {
             background-color: #ffffff;
             color: #374151;
@@ -115,6 +140,7 @@
             color: #DC2626;
         }
 
+        /* Utas profilkép helyőrző köre */
         .passenger-avatar {
             background-color: #E5E7EB;
             width: 44px;
@@ -128,6 +154,7 @@
             flex-shrink: 0;
         }
 
+        /* Megerősített és függőben lévő státusz jelvények */
         .badge-status-confirmed {
             background-color: #DCFCE7;
             color: #16A34A;
@@ -146,6 +173,7 @@
             border-radius: 20px;
         }
 
+        /* Elfogadott utas telefonszámát kiemelő doboz */
         .phone-pill-box {
             background-color: #F3F4F6;
             border-radius: 12px;
@@ -176,6 +204,7 @@
 {% block content %}
     <div class="container py-4" style="max-width: 1050px;">
 
+        <!-- [FLASH ÜZENETEK] Szerver oldali visszajelzések -->
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
                 {% for category, message in messages %}
@@ -187,6 +216,7 @@
             {% endif %}
         {% endwith %}
 
+        <!-- Felső navigációs sáv: visszalépés a profil oldalra -->
         <div class="d-flex justify-content-between align-items-center mb-3">
             <a href="/profile" class="text-decoration-none fw-semibold small" style="color: var(--primary-purple);">
                 &larr; Vissza a profilhoz
@@ -194,6 +224,7 @@
             <span class="text-muted small">Saját hirdetés &bull; {{ user.full_name }}</span>
         </div>
 
+        <!-- [FEJLÉC ÉS ÚT BEFEJEZÉSE] Útvonal címsor + állapotjelző / lezárás gomb -->
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
             <div>
                 <h1 class="font-bagel display-6 fw-bold text-dark mb-1">
@@ -207,6 +238,7 @@
                     <i class="bi bi-check-circle-fill me-1"></i> Teljesített utazás
                 </span>
             {% elif can_complete_trip %}
+                <!-- Ha az indulási időpont már elérkezett, a sofőr befejezettnek jelölheti az utat -->
                 <form action="/trip/{{ trip.trip_id }}/complete" method="POST" class="m-0">
                     {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
                     <button type="submit" class="btn btn-complete-ride">
@@ -218,14 +250,17 @@
 
         <div class="row g-4 align-items-start">
 
+            <!-- BAL OSZLOP: UTAZÁS ADATAINAK SZERKESZTÉSE -->
             <div class="col-lg-7">
                 <div class="card card-custom p-4 p-md-5">
                     <h4 class="font-bagel fw-bold text-dark mb-1">Utazás adatai</h4>
                     <p class="text-muted small mb-4">Az aktuális hirdetésed adatai.</p>
 
+                    <!-- [ŰRLAP: UTAZÁS MÓDOSÍTÁSA] POST kérés az utazás adatainak frissítésére -->
                     <form action="/manage-ride/{{ trip.trip_id }}" method="POST">
                         {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
 
+                        <!-- Indulási és érkezési település (utólag nem módosítható) -->
                         <div class="mb-3">
                             <label class="form-label small fw-semibold text-secondary">Indulási helyszín</label>
                             <div class="input-icon-wrapper">
@@ -242,6 +277,7 @@
                             </div>
                         </div>
 
+                        <!-- [TÉRKÉP: ÚTVONAL ELŐNÉZET] Interaktív Leaflet térkép + OSRM menetidő és km -->
                         <div class="mb-3">
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <label class="form-label small fw-semibold text-secondary m-0">Útvonal előnézet</label>
@@ -252,6 +288,7 @@
                             </div>
                         </div>
 
+                        <!-- [MEZŐ: DÁTUM ÉS IDŐ] Indulás előtt 24 óráig szerkeszthető Flatpickr mező -->
                         <div class="mb-3">
                             <label class="form-label small fw-semibold text-secondary">Dátum és idő</label>
                             <div class="input-icon-wrapper">
@@ -278,6 +315,7 @@
                             {% endif %}
                         </div>
 
+                        <!-- [MEZŐ: HELYEK ÉS ÁR] Szabad helyek beállítása (foglalások figyelembevételével) és ár / fő -->
                         <div class="row g-3 mb-4">
                             <div class="col-6">
                                 <label class="form-label small fw-semibold text-secondary">Szabad helyek száma</label>
@@ -322,6 +360,7 @@
                             </div>
                         </div>
 
+                        <!-- [MEZŐ: UTAZÁSI FELTÉTELEK] Dohányzás, csomagméret, kisállat -->
                         <div class="conditions-box mb-4">
                             <div class="fw-bold small text-dark mb-3">
                                 <i class="bi bi-sliders text-primary me-1"></i> Utazási feltételek
@@ -354,12 +393,14 @@
 
                         <hr class="text-muted opacity-25 my-4">
 
+                        <!-- [GOMB: MENTÉS ÉS TÖRLÉS] -->
                         <div class="d-flex flex-wrap gap-3">
                             {% if not trip.is_completed %}
                             <button type="submit" class="btn btn-purple flex-grow-1">
                                 Módosítások mentése
                             </button>
                             {% endif %}
+                            <!-- Megnyitja a #deleteRideModal megerősítő ablakot -->
                             <button type="button" class="btn btn-delete-soft {% if trip.is_completed %}w-100{% endif %}" data-bs-toggle="modal" data-bs-target="#deleteRideModal">
                                 Utazás törlése
                             </button>
@@ -368,6 +409,7 @@
                 </div>
             </div>
 
+            <!-- [SZEKCIÓ: UTASOK LISTÁJA] JOBB OSZLOP: JELENTKEZETT ÉS ELFOGADOTT UTASOK -->
             <div class="col-lg-5">
                 <div class="card card-custom p-4 p-md-5">
                     <h4 class="font-bagel fw-bold text-dark mb-1">Utasok</h4>
@@ -379,6 +421,7 @@
                         <div class="d-flex flex-column gap-4">
                             {% for p in passengers %}
                             <div class="{% if not loop.last %}pb-4 border-bottom{% endif %}">
+                                <!-- Utas neve, foglalt helyeinek száma és státusz jelvénye -->
                                 <div class="d-flex align-items-center justify-content-between mb-3">
                                     <div class="d-flex align-items-center gap-3">
                                         <div class="passenger-avatar">
@@ -397,6 +440,7 @@
                                     {% endif %}
                                 </div>
 
+                                <!-- Ha az utas ELFOGADOTT: telefonszám + eltávolítás lehetőség (indulás előtt >24 órával) -->
                                 {% if p.is_confirmed %}
                                     <div class="phone-pill-box mb-2">
                                         {{ p.phone }}
@@ -419,6 +463,7 @@
                                         </div>
                                     {% endif %}
 
+                                    <!-- Megerősítő modal az elfogadott utas eltávolításához -->
                                     {% if can_remove_passenger %}
                                     <div class="modal fade" id="removePassengerModal{{ p.booking_id }}" tabindex="-1" aria-hidden="true">
                                         <div class="modal-dialog modal-dialog-centered">
@@ -444,10 +489,12 @@
                                         </div>
                                     </div>
                                     {% endif %}
+                                <!-- Ha az utazás már lezárult, a függőben lévő kérés nem hagyható jóvá -->
                                 {% elif trip.is_completed %}
                                     <div class="text-muted" style="font-size: 0.78rem;">
                                         Az utazás már lezárult, a függőben lévő jelentkezés nem hagyható jóvá.
                                     </div>
+                                <!-- Ha a jelentkezés FÜGGŐBEN van: Elfogadás és Elutasítás gombok -->
                                 {% else %}
                                     <div class="text-muted mb-3" style="font-size: 0.78rem;">
                                         A jelentkezés a jóváhagyásodra vár.
@@ -475,6 +522,7 @@
 
                     <hr class="text-muted opacity-25 my-4">
 
+                    <!-- Összesítő lábléc az autó kapacitásáról és a szabad helyekről -->
                     <div class="d-flex justify-content-between align-items-center small">
                         <span class="text-muted">Összesen {{ max_passenger_seats }} utashely</span>
                         <span class="badge-seats-summary">{{ trip.available_seats }} szabad hely</span>
@@ -485,6 +533,7 @@
         </div>
     </div>
 
+    <!-- [MODAL: UTAZÁS TÖRLÉSE] Megerősítő ablak a teljes hirdetés törléséhez -->
     <div class="modal fade" id="deleteRideModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content border-0 rounded-4 p-2">
@@ -515,6 +564,8 @@
     <script src="https://npmcdn.com/flatpickr/dist/l10n/hu.js"></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script>
+        // [JS: ÁR ÉS NAPTÁR VALIDÁCIÓ]
+        // Negatív számok tiltása és max. 2 tizedesjegy engedélyezése az ár mezőben
         const managePriceInput = document.getElementById('manage-price-input');
         if (managePriceInput) {
             managePriceInput.addEventListener('keydown', function(e) {
@@ -541,6 +592,7 @@
             });
         }
 
+        // Flatpickr naptár indítása, ha az indulási időpont még módosítható (>24 óra)
         {% if can_edit_datetime %}
         flatpickr("#manage-datetime", {
             enableTime: true,
@@ -552,6 +604,7 @@
         });
         {% endif %}
 
+        // XSS elleni védelem térkép felugró buborékokhoz
         function safeHtml(str) {
             if (typeof escapeHtml === 'function') return escapeHtml(str);
             return String(str ?? '')
@@ -562,6 +615,7 @@
                 .replace(/'/g, '&#39;');
         }
 
+        // [JS: TÉRKÉP ÉS OSRM] Indulási és érkezési koordináták kirajzolása Leaflet térképre
         const currentFromLat = {{ trip.start_latitude if trip.start_latitude is not none else 46.5425 }};
         const currentFromLng = {{ trip.start_longitude if trip.start_longitude is not none else 24.5575 }};
         const currentToLat = {{ trip.destination_latitude if trip.destination_latitude is not none else 46.7712 }};
@@ -586,6 +640,7 @@
         L.marker([currentFromLat, currentFromLng]).addTo(manageMap).bindPopup(`<b>Indulás:</b> ${safeHtml(fromLabel)}`);
         L.marker([currentToLat, currentToLng]).addTo(manageMap).bindPopup(`<b>Érkezés:</b> ${safeHtml(toLabel)}`);
 
+        // Valódi közúti útvonal, menetidő és távolság lekérése az OSRM szerverről
         fetch(`https://router.project-osrm.org/route/v1/driving/${currentFromLng},${currentFromLat};${currentToLng},${currentToLat}?overview=full&geometries=geojson`)
             .then(res => res.json())
             .then(data => {
@@ -602,6 +657,7 @@
                 }
             })
             .catch(() => {
+                // Hálózati hiba esetén szaggatott egyenes vonal rajzolása a két város közé
                 const line = L.polyline([[currentFromLat, currentFromLng], [currentToLat, currentToLng]], {
                     color: '#635BFF', weight: 4, dashArray: '6, 8'
                 }).addTo(manageMap);

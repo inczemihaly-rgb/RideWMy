@@ -1,14 +1,29 @@
+<!-- =========================================================================
+     FÁJL: templates/home.html — FŐOLDAL (KERESŐ FEJLÉC + NÉPSZERŰ UTAZÁSOK)
+     CTRL+F KERESŐSZAVAK A GYORS NAVIGÁCIÓHOZ:
+       [CSS: FŐOLDAL STÍLUSOK]       - Hero keresődoboz, utazási kártyák, autocomplete lista
+       [KERESŐ: FŐOLDALI KERESŐ]     - GET kérés a /search oldalra (Honnan, Hová, Dátum)
+       [GOMB: UTAK KERESÉSE]         - Keresés indítása gomb
+       [SZEKCIÓ: NÉPSZERŰ UTAZÁSOK]  - A 3 legközelebbi meghirdetett utazás kártyája
+       [GOMB: UTAZÁS RÉSZLETEI]      - Ugrás a kiválasztott út adatlapjára (/ride/<id>)
+       [JS: DÁTUMVÁLASZTÓ]           - Flatpickr dátumválasztó inicializálása
+       [JS: NÉPSZERŰ VÁROSOK]        - Beépített magyar-román városlista
+       [JS: VÁROS KERESŐ AUTOCOMPLETE]- Intelligens településajánló + /api/cities lekérés
+     ========================================================================= -->
 {% extends "base.html" %}
 
 {% block title %}RIDEWMY - Olcsó és kényelmes utazás Romániában{% endblock %}
 
 {% block extra_css %}
+<!-- Flatpickr dátumválasztó naptár stíluslapja -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
 {% endblock %}
 
 {% block nav_container_width %}1100px{% endblock %}
 
 {% block page_styles %}
+        /* [CSS: FŐOLDAL STÍLUSOK] */
+        /* Főoldali fehér kereső kártya; overflow: visible a lenyíló városlista miatt */
         .hero-card {
             background: #ffffff;
             border-radius: var(--card-radius);
@@ -19,6 +34,7 @@
             overflow: visible !important;
         }
 
+        /* Keresőmezők világosszürke hátterű kapszulája */
         .figma-input-wrapper {
             background-color: #F3F4F6;
             border-radius: 12px;
@@ -43,6 +59,7 @@
             color: #374151;
         }
 
+        /* Közelgő utazások kártyája lebegő (hover) animációval */
         .ride-card {
             background: #ffffff;
             border-radius: var(--card-radius);
@@ -56,6 +73,7 @@
             box-shadow: 0 10px 25px rgba(0, 0, 0, 0.06);
         }
 
+        /* Sofőr profilkép helyőrző köre */
         .avatar-circle {
             background-color: #E5E7EB;
             width: 54px;
@@ -64,6 +82,7 @@
             flex-shrink: 0;
         }
 
+        /* Sofőr csillagos értékelés jelvénye */
         .rating-badge {
             background-color: #FFF8E7;
             color: #1F2937;
@@ -80,6 +99,7 @@
             color: #F59E0B;
         }
 
+        /* Szabad helyek számát mutató szürke jelvény */
         .badge-seats {
             background-color: #E5E7EB;
             color: #4B5563;
@@ -89,6 +109,7 @@
             font-size: 0.8rem;
         }
 
+        /* Egységes magasságú útvonal doboz, hogy a 3 kártya alja egy vonalban maradjon */
         .route-display-box {
             min-height: 54px;
             display: flex;
@@ -97,6 +118,7 @@
             line-height: 1.35;
         }
 
+        /* Város kereső találati lista (dropdown) */
         .autocomplete-results {
             position: absolute;
             top: 105%;
@@ -135,6 +157,7 @@
 {% block content %}
     <div class="container py-5" style="max-width: 1100px;">
 
+        <!-- Rendszerüzenetek (pl. sikeres kijelentkezés, profil törlés visszajelzése) -->
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
                 <div class="mx-auto mb-4" style="max-width: 850px;">
@@ -148,11 +171,12 @@
             {% endif %}
         {% endwith %}
 
-        <!-- Főoldali Kereső Fejléc (Hero) -->
+        <!-- [KERESŐ: FŐOLDALI KERESŐ] GET kéréssel továbbítja a szűrőparamétereket a /search oldalra -->
         <div class="hero-card text-center mb-5">
             <h1 class="font-bagel display-6 fw-bold mb-4 text-dark">Olcsó és kényelmes utazás Romániában</h1>
 
             <form action="/search" method="GET" id="home-search-form" class="row g-3 align-items-center justify-content-center">
+                <!-- Indulási település mező + autocomplete találati lista -->
                 <div class="col-md-3">
                     <div class="figma-input-wrapper">
                         <i class="bi bi-geo-alt"></i>
@@ -161,6 +185,7 @@
                     </div>
                 </div>
 
+                <!-- Érkezési település mező + autocomplete találati lista -->
                 <div class="col-md-3">
                     <div class="figma-input-wrapper">
                         <i class="bi bi-geo-alt"></i>
@@ -169,6 +194,7 @@
                     </div>
                 </div>
 
+                <!-- Utazás dátuma (opcionális) -->
                 <div class="col-md-3">
                     <div class="figma-input-wrapper">
                         <i class="bi bi-calendar text-primary"></i>
@@ -176,6 +202,7 @@
                     </div>
                 </div>
 
+                <!-- [GOMB: UTAK KERESÉSE] Elküldi a keresési paramétereket a /search oldalra -->
                 <div class="col-md-3">
                     <button type="submit" class="btn btn-purple w-100 d-flex align-items-center justify-content-center gap-2">
                         <i class="bi bi-search"></i> Utak keresése
@@ -184,7 +211,7 @@
             </form>
         </div>
 
-        <!-- Közelgő Népszerű Utazások Szekció -->
+        <!-- [SZEKCIÓ: NÉPSZERŰ UTAZÁSOK] A backend által átadott rides lista első 3 elemét jeleníti meg -->
         <h2 class="font-bagel text-center mb-4 fs-2 text-dark">Közelgő népszerű utazások</h2>
 
         <div class="row row-cols-1 row-cols-md-3 g-4 mb-5 justify-content-center">
@@ -193,6 +220,7 @@
                 <div class="col">
                     <div class="card ride-card p-4 text-center h-100 d-flex flex-column justify-content-between">
                         <div>
+                            <!-- Sofőr adatai (név és csillagos értékelés) -->
                             <div class="d-flex align-items-center justify-content-center gap-3 mb-4">
                                 <div class="avatar-circle d-flex align-items-center justify-content-center">
                                     <i class="bi bi-person-fill text-secondary fs-2"></i>
@@ -205,6 +233,7 @@
                                 </div>
                             </div>
 
+                            <!-- Indulási/érkezési időpont és útvonal -->
                             <div class="text-secondary small mb-3 text-center">
                                 <div class="mb-2">
                                     <span class="fw-medium text-dark fs-6">
@@ -220,14 +249,17 @@
                         </div>
 
                         <div>
+                            <!-- Szabad helyek száma -->
                             <div class="mb-3">
                                 <span class="badge badge-seats">{{ ride.seats }}</span>
                             </div>
 
+                            <!-- Utasonkénti ár -->
                             <div class="fs-4 fw-bold text-dark mb-3">
                                 {{ ride.price }} <span class="fs-6 fw-normal text-muted">/ fő</span>
                             </div>
 
+                            <!-- [GOMB: UTAZÁS RÉSZLETEI] Megnyitja az utazás részletes adatlapját és foglalási felületét -->
                             <a href="/ride/{{ ride.id }}" class="btn btn-purple w-100 py-2 text-decoration-none d-block">
                                 Részletek
                             </a>
@@ -236,6 +268,7 @@
                 </div>
                 {% endfor %}
             {% else %}
+                <!-- Ha jelenleg nincs meghirdetett jövőbeli utazás -->
                 <div class="col-12 text-center py-5 text-muted">
                     <i class="bi bi-emoji-frown fs-1 mb-2 d-block"></i>
                     <p class="fs-5 m-0">Jelenleg nincs elérhető meghirdetett utazás.</p>
@@ -249,12 +282,14 @@
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
     <script src="https://npmcdn.com/flatpickr/dist/l10n/hu.js"></script>
     <script>
+        // [JS: DÁTUMVÁLASZTÓ] Magyar nyelvű naptár inicializálása (csak mai vagy jövőbeli nap választható)
         flatpickr("#date-input", {
             dateFormat: "Y-m-d",
             locale: "hu",
             minDate: "today"
         });
 
+        // [JS: NÉPSZERŰ VÁROSOK] Azonnali helyi kereséshez (magyar, román és ékezet nélküli alakokkal)
         const popularCities = [
             { name: "Târgu Mureș", name_hu: "Marosvásárhely", subtitle: "Mureș", alt: ["marosvasarhely", "maros", "vasarhely", "targu mures", "tg mures"] },
             { name: "Cluj-Napoca", name_hu: "Kolozsvár", subtitle: "Cluj", alt: ["kolozsvar", "kolozs", "cluj", "cluj-napoca", "cluj napoca"] },
@@ -270,6 +305,7 @@
             { name: "București", name_hu: "Bukarest", subtitle: "București", alt: ["bukarest", "bucuresti", "bucharest"] }
         ];
 
+        // Ékezetek eltávolítása és kisbetűsítés, hogy pl. "maros" és "Târgu Mureș" is egyezzen
         function normalizeCityText(text) {
             if (!text) return "";
             return String(text).normalize("NFD").replace(/[\u0300-\u036f]/g, "")
@@ -281,6 +317,7 @@
                 .toLowerCase().trim();
         }
 
+        // Pontozásos rangsorolás a helyi népszerű városok között (pontos egyezés > előtag > szórészlet)
         function getRankedLocalCities(queryRaw) {
             const queryNorm = normalizeCityText(queryRaw);
             if (!queryNorm) return [];
@@ -301,6 +338,7 @@
                 .sort((a, b) => b.score - a.score);
         }
 
+        // [JS: VÁROS KERESŐ AUTOCOMPLETE] Helyi azonnali szűrés + háttérben /api/cities lekérdezés
         function setupSmartSearchAutocomplete(inputId, resultsId) {
             const input = document.getElementById(inputId);
             const resultsDiv = document.getElementById(resultsId);
@@ -312,6 +350,7 @@
 
             if (!input || !resultsDiv) return { autocompleteIfNeeded: () => {} };
 
+            // Találati lista megjelenítése biztonságos DOM elemekkel (XSS-mentes)
             function renderDropdown(items) {
                 currentMatches = items;
                 activeIndex = -1;
@@ -366,6 +405,7 @@
                 resultsDiv.style.display = 'block';
             }
 
+            // Ha a felhasználó csak beírta pl. "kolozs" és rányomott a Keresésre, automatikusan kiegészíti "Cluj-Napoca"-ra
             function autocompleteIfNeeded() {
                 const rawVal = input.value.trim();
                 if (!rawVal || isExplicitlyChosen) return;
@@ -382,6 +422,7 @@
                 resultsDiv.style.display = 'none';
             }
 
+            // Gépelés figyelése: azonnal szűr helyben, 2+ karakternél lekérdezi a /api/cities végpontot is
             input.addEventListener('input', function() {
                 clearTimeout(debounceTimer);
                 isExplicitlyChosen = false;
@@ -414,6 +455,7 @@
                 }
             });
 
+            // Nyíl billentyűkkel és Enterrel történő választás kezelése
             input.addEventListener('keydown', function(e) {
                 const children = resultsDiv.querySelectorAll('.autocomplete-item');
                 if (resultsDiv.style.display === 'block' && children.length > 0) {
@@ -452,6 +494,7 @@
         const fromAuto = setupSmartSearchAutocomplete('from-input', 'from-results');
         const toAuto = setupSmartSearchAutocomplete('to-input', 'to-results');
 
+        // A kereső űrlap elküldése előtt véglegesíti az esetleges félkész településneveket
         document.getElementById('home-search-form').addEventListener('submit', function() {
             fromAuto.autocompleteIfNeeded();
             toAuto.autocompleteIfNeeded();

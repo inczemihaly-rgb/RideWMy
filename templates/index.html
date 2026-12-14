@@ -1,9 +1,24 @@
+<!-- =========================================================================
+     FÁJL: templates/index.html — UTAZÁSKERESŐ ÉS INTERAKTÍV TÉRKÉP OLDAL
+     CTRL+F KERESŐSZAVAK A GYORS NAVIGÁCIÓHOZ:
+       [CSS: KERESŐ ÉS TÉRKÉP STÍLUSOK]       - Beviteli mezők, autocomplete, átméretezhető térkép, kártyák
+       [ŰRLAP: UTAZÁS KERESÉSE]              - GET kérés a /search végpontra (#search-form)
+       [MEZŐK: HONNAN, HOVÁ, DÁTUM, UTASOK]  - Városkereső mezők, Flatpickr dátum és utasszám
+       [GOMB: KERESÉS]                       - Keresési szűrők elküldése
+       [TÉRKÉP: INTERAKTÍV TÉRKÉP ÉS ÉLŐ ÚTVONAL] - Leaflet térkép, nagyító gomb, húzható alsó sáv, OSRM sáv
+       [SZEKCIÓ: ELÉRHETŐ UTAK LISTÁJA]      - Szűrők törlése link és dinamikus kártyatartó (#rides-container)
+       [JS: NAPTÁR ÉS TÉRKÉP ÁTMÉRETEZÉS]     - Flatpickr kezelés és a térkép magasságának húzása/nagyítása
+       [JS: ÚTVONAL FÓKUSZ ÉS ÉLŐ ADATOK]    - OSRM útvonaltervezés, térképes előnézet és élő menetidő-kalkulátor
+       [JS: KÁRTYÁK ÉS TÉRKÉP RENDERELÉS]     - Utazáskártyák és város-jelölők (markerek) dinamikus generálása
+       [JS: OKOS VÁROSKERESŐ AUTOCOMPLETE]   - Helyi (cities.js) és szerveroldali településkereső legördülő lista
+     ========================================================================= -->
 {% extends "base.html" %}
 {% set active_page = 'search' %}
 
 {% block title %}RIDEWMY - Utak keresése{% endblock %}
 
 {% block extra_css %}
+    <!-- Leaflet interaktív térkép és Flatpickr dátumválasztó stíluslapjai -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
 {% endblock %}
@@ -12,6 +27,7 @@
 {% block nav_container_width %}800px{% endblock %}
 
 {% block page_styles %}
+        /* [CSS: KERESŐ ÉS TÉRKÉP STÍLUSOK] */
         :root {
             --bg-gray: #EFEFEF;
             --card-radius: 16px;
@@ -26,6 +42,7 @@
             padding: 10px 18px;
         }
 
+        /* Saját meghirdetett út esetén megjelenő sötét "Részletek" gomb */
         .btn-dark-slate {
             background-color: #1F2937;
             color: #ffffff;
@@ -41,11 +58,13 @@
             color: #ffffff;
         }
 
+        /* overflow: visible szükséges, hogy az autocomplete legördülő lista ne vágódjon le */
         .card-custom {
             box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
             overflow: visible !important;
         }
 
+        /* Keresőmezők lekerekített konténere */
         .figma-input-wrapper {
             background-color: #F3F4F6;
             border-radius: 12px;
@@ -70,6 +89,7 @@
             color: #374151;
         }
 
+        /* Városkereső automatikus kiegészítő (autocomplete) legördülő menü */
         .autocomplete-results {
             position: absolute;
             top: 105%;
@@ -102,6 +122,7 @@
             font-weight: 600;
         }
 
+        /* Átméretezhető térkép konténer (180px - 550px között) */
         .map-wrapper {
             height: 200px;
             min-height: 180px;
@@ -117,6 +138,7 @@
             z-index: 1;
         }
 
+        /* Egérrel húzható alsó fogantyú a térkép magasságának állításához */
         .map-drag-handle {
             height: 16px;
             background-color: #F3F4F6;
@@ -179,6 +201,7 @@
             font-weight: 500;
         }
 
+        /* Térkép jobb felső sarkában található nagyító/kicsinyítő gomb */
         .btn-toggle-expand {
             position: absolute;
             top: 10px;
@@ -193,6 +216,7 @@
             color: #374151;
         }
 
+        /* Térkép marker felugró buborékjában megjelenő úticél-választó gombok */
         .route-option-btn {
             display: block;
             width: 100%;
@@ -214,6 +238,7 @@
             font-weight: 600;
         }
 
+        /* Élő menetidő és távolság információs sáv a térkép alatt */
         .route-live-badge-search {
             background-color: #EDE9FE;
             border-radius: 12px;
@@ -228,6 +253,7 @@
             margin-top: 12px;
         }
 
+        /* Asztali nézetben rögzített oszlopszélességek az utazáskártyákon */
         @media (min-width: 768px) {
             .ride-driver-col {
                 width: 175px;
@@ -243,10 +269,13 @@
 {% block content %}
     <div class="container py-4" style="max-width: 800px;">
         
+        <!-- KERESŐKÁRTYA -->
         <div class="card card-custom p-4 mb-3">
             <h3 class="font-bagel text-center mb-4">Hova szeretnél utazni?</h3>
             
+            <!-- [ŰRLAP: UTAZÁS KERESÉSE] GET paraméterekkel szűri az utakat a /search útvonalon -->
             <form action="/search" method="GET" id="search-form" class="row g-2 align-items-center">
+                <!-- [MEZŐK: HONNAN, HOVÁ, DÁTUM, UTASOK] -->
                 <div class="col-md-3">
                     <div class="figma-input-wrapper">
                         <i class="bi bi-geo-alt"></i>
@@ -277,6 +306,7 @@
                     </div>
                 </div>
 
+                <!-- [GOMB: KERESÉS] -->
                 <div class="col-md-2">
                     <button type="submit" class="btn btn-purple w-100">
                         <i class="bi bi-search me-1"></i> Keresés
@@ -285,6 +315,7 @@
             </form>
         </div>
 
+        <!-- [TÉRKÉP: INTERAKTÍV TÉRKÉP ÉS ÉLŐ ÚTVONAL] -->
         <div class="card card-custom p-0 mb-4 overflow-hidden">
             <div id="map-wrapper" class="map-wrapper">
                 <button id="toggle-expand-btn" type="button" class="btn btn-toggle-expand">
@@ -292,10 +323,12 @@
                 </button>
                 <div id="map"></div>
             </div>
+            <!-- Húzható alsó sáv a térkép magasságának módosításához -->
             <div id="map-drag-handle" class="map-drag-handle" title="Húzd a magasság módosításához">
                 <div class="map-drag-handle-bar"></div>
             </div>
 
+            <!-- Élő OSRM becsült menetidő, távolság és érkezés (ha Honnan és Hová is ki van töltve) -->
             <div id="search-route-live-info" class="route-live-badge-search d-none m-3">
                 <div><i class="bi bi-clock-history me-1"></i> Menetidő: <strong id="search-info-duration">-</strong></div>
                 <div><i class="bi bi-signpost-split me-1"></i> Távolság: <strong id="search-info-distance">-</strong></div>
@@ -303,6 +336,7 @@
             </div>
         </div>
 
+        <!-- [SZEKCIÓ: ELÉRHETŐ UTAK LISTÁJA] -->
         <div class="d-flex justify-content-between align-items-center mb-3">
             <h4 class="font-bagel m-0">Elérhető utak</h4>
             <a href="/search" id="reset-btn" class="btn btn-sm btn-link text-decoration-none text-muted {% if not request.args.get('from') and not request.args.get('to') and not request.args.get('date') and not request.args.get('seats') %}d-none{% endif %}">
@@ -310,6 +344,7 @@
             </a>
         </div>
 
+        <!-- Ide rendereli a JavaScript az utazáskártyákat -->
         <div id="rides-container" class="d-flex flex-column gap-3"></div>
 
     </div>
@@ -319,9 +354,11 @@
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
     <script src="https://npmcdn.com/flatpickr/dist/l10n/hu.js"></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Romániai és magyar nyelvű települések adatbázisa és kereső segédfüggvényei -->
     <script src="{{ url_for('static', filename='js/cities.js') }}"></script>
 
     <script>
+        // XSS elleni védelem dinamikusan generált HTML elemekhez
         function safeEscapeHtml(str) {
             if (typeof escapeHtml === 'function') return escapeHtml(str);
             return String(str ?? '').replace(/[&<>"']/g, function(ch) {
@@ -329,6 +366,7 @@
             });
         }
 
+        // [JS: NAPTÁR ÉS TÉRKÉP ÁTMÉRETEZÉS]
         const dateInputEl = document.getElementById('date-input');
         const datePicker = flatpickr("#date-input", {
             dateFormat: "Y-m-d",
@@ -339,6 +377,7 @@
             }
         });
 
+        // Backspace vagy Delete billentyűvel törölhető a kiválasztott dátum
         if (dateInputEl) {
             dateInputEl.addEventListener('keydown', function(e) {
                 if (e.key === 'Backspace' || e.key === 'Delete') {
@@ -349,9 +388,11 @@
             });
         }
 
+        // Szerverről érkező aktuális felhasználó ID és a talált utazások JSON listája
         const currentUserId = {{ session.get('user_id') | tojson }};
         let currentRidesData = {{ rides | tojson if rides is defined else '[]' }};
 
+        // Leaflet térkép inicializálása Románia középpontjára
         const map = L.map('map', { zoomControl: true }).setView([46.4, 24.8], 7);
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             attribution: '&copy; OpenStreetMap'
@@ -378,6 +419,7 @@
             }
         }
 
+        // Egérrel húzható magasságállítás eseménykezelői
         dragHandle.addEventListener('mousedown', function(e) {
             isDragging = true;
             startY = e.clientY;
@@ -408,6 +450,7 @@
             }
         });
 
+        // Nagyítás / kicsinyítés gomb kattintás eseménye
         toggleExpandBtn.addEventListener('click', function() {
             const currentH = mapWrapper.offsetHeight;
             let targetH = currentH < 300 ? 420 : 200;
@@ -416,6 +459,7 @@
             setTimeout(() => { map.invalidateSize(); }, 200);
         });
 
+        // [JS: ÚTVONAL FÓKUSZ ÉS ÉLŐ ADATOK]
         function findBestPopularCity(rawName) {
             const ranked = getRankedLocalCities(rawName);
             return ranked.length > 0 ? ranked[0] : null;
@@ -447,6 +491,8 @@
             return hrs > 0 ? (mins > 0 ? `${hrs} óra ${mins} perc` : `${hrs} óra`) : `${mins} perc`;
         }
 
+        // [JS: KÁRTYÁK ÉS TÉRKÉP RENDERELÉS]
+        // Utazáskártyák felépítése és megjelenítése a #rides-container elemben
         function renderRidesCardsOnly(data) {
             const container = document.getElementById('rides-container');
             container.innerHTML = '';
@@ -509,6 +555,7 @@
 
                 container.appendChild(card);
 
+                // "Térkép megtekintése" gomb kirajzolja az adott utazás pontos OSRM útvonalát
                 card.querySelector('.btn-preview-action').addEventListener('click', () => {
                     if (ride.fromLat && ride.fromLng && ride.toLat && ride.toLng) {
                         focusRideRoute(ride.fromLat, ride.fromLng, ride.toLat, ride.toLng, ride.from, ride.to);
@@ -522,6 +569,7 @@
             focusRideRoute(parseFloat(fLat), parseFloat(fLng), parseFloat(tLat), parseFloat(tLng), fromName, toName);
         };
 
+        // Kiválasztott útvonal kirajzolása (induló + érkező marker + közúti vonal) és a lista szűrése arra az útvonalra
         function focusRideRoute(fLat, fLng, tLat, tLng, fromName, toName) {
             const reqSeq = ++routeRequestSeq;
             clearAllMapElements();
@@ -539,6 +587,7 @@
             
             endMarker.bindPopup(endPopup);
 
+            // Az érkezési buborék bezárásakor visszaáll az alapértelmezett térkép- és listanézet
             endMarker.on('popupclose', function() {
                 resetMapToDefault();
             });
@@ -580,6 +629,7 @@
             renderRides(currentRidesData);
         }
 
+        // Városnév feloldása koordinátákra (először helyi listából, majd szerverről)
         async function resolveCityCoords(rawName) {
             const localBest = findBestPopularCity(rawName);
             if (localBest && hasExactLocalCityMatch(rawName)) {
@@ -594,6 +644,7 @@
             return null;
         }
 
+        // Élő menetidő és távolság frissítése a térkép alatti sávban, ha Honnan és Hová is ki van töltve
         function updateSearchLiveRoute() {
             const fromVal = document.getElementById('from-input').value.trim();
             const toVal = document.getElementById('to-input').value.trim();
@@ -639,6 +690,7 @@
             }).catch(() => {});
         }
 
+        // Összes elérhető út kártyáinak és indulási város-jelölőinek kirajzolása a térképre
         function renderRides(data) {
             clearAllMapElements();
             renderRidesCardsOnly(data);
@@ -647,6 +699,7 @@
 
             const cityGroups = {};
 
+            // Indulási városok csoportosítása, hogy egy városhoz egy marker tartozzon több úticéllal
             data.forEach((ride) => {
                 if (ride.fromLat && ride.fromLng) {
                     if (!cityGroups[ride.from]) {
@@ -690,6 +743,8 @@
             }
         }
 
+        // [JS: OKOS VÁROSKERESŐ AUTOCOMPLETE]
+        // Kombinálja a helyi cities.js adatbázist és az aszinkron szerveroldali keresést
         function setupSmartSearchAutocomplete(inputId, resultsId) {
             const input = document.getElementById(inputId);
             const resultsDiv = document.getElementById(resultsId);
@@ -736,6 +791,7 @@
                 resultsDiv.style.display = 'block';
             }
 
+            // Ha a felhasználó begépelt egy városnevet, de nem kattintott a listára, elhagyáskor kiegészíti
             function autocompleteIfNeeded() {
                 const rawVal = input.value.trim();
                 if (!rawVal || isExplicitlyChosen) return;
@@ -754,6 +810,7 @@
                 resultsDiv.style.display = 'none';
             }
 
+            // Fókuszba kerüléskor üres mezőnél a leggyakoribb városokat mutatja
             input.addEventListener('focus', async function() {
                 const queryRaw = this.value.trim();
                 if (queryRaw.length === 0) {
@@ -771,6 +828,7 @@
                 }
             });
 
+            // Gépelés közbeni szűrés + szerveroldali lekérdezés debounce-szal (100ms)
             input.addEventListener('input', function() {
                 clearTimeout(debounceTimer);
                 if (activeAbortController) {
@@ -805,6 +863,7 @@
                 }
             });
 
+            // Billentyűzetes léptetés (Fel/Le nyilak, Enter kiválasztás, Escape bezárás)
             input.addEventListener('keydown', function(e) {
                 const children = resultsDiv.querySelectorAll('.autocomplete-item');
                 if (resultsDiv.style.display === 'block' && children.length > 0) {
@@ -859,6 +918,7 @@
             toAuto.autocompleteIfNeeded();
         });
 
+        // Kezdeti térkép, utazáskártyák és élő útvonaladatok betöltése
         renderRides(currentRidesData);
         updateSearchLiveRoute();
     </script>

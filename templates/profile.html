@@ -1,3 +1,21 @@
+<!-- =========================================================================
+     FÁJL: templates/profile.html — FELHASZNÁLÓI PROFIL ÉS UTAZÁSAIM IRÁNYÍTÓPULT
+     CTRL+F KERESŐSZAVAK A GYORS NAVIGÁCIÓHOZ:
+       [CSS: PROFIL STÍLUSOK]        - Kártyák, fülek (tabok), jelvények és gombok
+       [BAL OSZLOP: PROFIL ÉS AUTÓ]  - Felhasználó adatai, értékelés gomb, autó adatai
+       [GOMB: PROFIL SZERKESZTÉSE]   - Megnyitja a #editProfileModal ablakot
+       [GOMB: PROFIL TÖRLÉSE]        - Megnyitja a #deleteProfileModal ablakot
+       [SZEKCIÓ: BEÉRKEZETT KÉRÉSEK] - Utasok függőben lévő jelentkezéseinek gyors kezelése
+       [FÜLEK ÉS RENDEZÉS]           - 4 fül (Közelgő, Korábbi, Meghirdetett, Teljesített) + rendező
+       [LISTA: KÖZELGŐ UTAK]         - Utas által lefoglalt közelgő utak + módosító modalok
+       [LISTA: KORÁBBI UTAK]         - Utas korábbi útjai + "Értékelés" gomb
+       [LISTA: MEGHIRDETETT UTAK]    - Sofőr aktív hirdetései + befejezés / törlés
+       [LISTA: TELJESÍTETT UTAK]     - Sofőr lezárt utazásai
+       [MODAL: ÉRTÉKELÉSEK LISTÁJA]  - Kapott értékelések és szöveges vélemények megtekintése
+       [MODAL: PROFIL SZERKESZTÉSE]  - Név, telefonszám és autó adatainak mentése
+       [MODAL: PROFIL TÖRLÉSE]       - Fiók végleges törlésének megerősítése
+       [JS: FÜL ÉS RENDEZÉS LOGIKA]  - Fülváltás (switchTripsTab) és kártyarendezés (applyTripsSorting)
+     ========================================================================= -->
 {% extends "base.html" %}
 
 {% block title %}RIDEWMY - Saját profil{% endblock %}
@@ -5,6 +23,7 @@
 {% block nav_container_width %}1050px{% endblock %}
 
 {% block page_styles %}
+        /* [CSS: PROFIL STÍLUSOK] */
         .avatar-circle-lg {
             background-color: #E5E7EB;
             width: 58px;
@@ -16,6 +35,7 @@
             flex-shrink: 0;
         }
 
+        /* Kattintható csillagos értékelés gomb a profilkártyán */
         .rating-badge {
             background-color: #FFF8E7;
             color: #1F2937;
@@ -59,6 +79,7 @@
             font-size: 0.88rem;
         }
 
+        /* Halványzöld "Út befejezése" gomb */
         .btn-complete-soft {
             background-color: #DCFCE7;
             color: #15803D;
@@ -107,6 +128,7 @@
             color: #111827;
         }
 
+        /* Utazási kategóriák fülválasztó sávja */
         .profile-tabs {
             background-color: #E5E7EB;
             border-radius: 14px;
@@ -133,6 +155,7 @@
             box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
         }
 
+        /* Rendezési legördülő menük stílusa */
         .sort-select-pill {
             width: auto;
             display: inline-block;
@@ -152,6 +175,7 @@
             box-shadow: 0 0 0 3px rgba(99, 91, 255, 0.12);
         }
 
+        /* Állapotjelző címkék (Megerősítve, Jóváhagyásra vár, Teljesítve, Saját hirdetés) */
         .badge-confirmed {
             background-color: #DCFCE7;
             color: #16A34A;
@@ -211,6 +235,7 @@
 {% block content %}
     <div class="container py-5" style="max-width: 1050px;">
 
+        <!-- Szerver oldali flash üzenetek -->
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
                 {% for category, message in messages %}
@@ -224,8 +249,10 @@
 
         <div class="row g-4 align-items-start">
             
+            <!-- [BAL OSZLOP: PROFIL ÉS AUTÓ] Felhasználói adatok, értékelések, autó és profil műveletek -->
             <div class="col-md-4">
                 
+                <!-- Személyes adatok kártya -->
                 <div class="card card-custom p-4 mb-3">
                     <div class="d-flex align-items-center gap-3 mb-3">
                         <div class="avatar-circle-lg">
@@ -237,6 +264,7 @@
                         </div>
                     </div>
 
+                    <!-- Értékelés jelvény: megnyitja a #reviewsListModal ablakot -->
                     <div class="mb-3">
                         <button type="button" class="rating-badge" data-bs-toggle="modal" data-bs-target="#reviewsListModal" title="Kattints az értékelések megtekintéséhez">
                             <i class="bi bi-star-fill"></i>
@@ -264,6 +292,7 @@
                     </div>
                 </div>
 
+                <!-- Elsődleges jármű adatai kártya -->
                 <div class="card card-custom p-4 mb-3">
                     {% if primary_car %}
                         <div class="d-flex align-items-center gap-3 mb-3">
@@ -299,26 +328,31 @@
                     {% endif %}
                 </div>
 
+                <!-- [GOMB: PROFIL SZERKESZTÉSE] Megnyitja a szerkesztő modalt -->
                 <button type="button" class="btn btn-gray-soft w-100 mb-3" data-bs-toggle="modal" data-bs-target="#editProfileModal">
                     Profil szerkesztése
                 </button>
 
+                <!-- Kijelentkezés és Profil végleges törlése -->
                 <div class="text-center d-flex flex-column align-items-center gap-2">
                     <a href="/logout" class="text-secondary fw-semibold small text-decoration-none d-inline-flex align-items-center gap-2">
                         <i class="bi bi-box-arrow-right"></i> Kijelentkezés
                     </a>
+                    <!-- [GOMB: PROFIL TÖRLÉSE] -->
                     <button type="button" class="btn btn-link text-danger fw-semibold small text-decoration-none p-0 d-inline-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#deleteProfileModal">
                         <i class="bi bi-trash3"></i> Profil törlése
                     </button>
                 </div>
             </div>
 
+            <!-- JOBB OSZLOP: UTAZÁSAIM ÉS JELENTKEZÉSEK -->
             <div class="col-md-8">
                 <div class="mb-4">
                     <h1 class="font-bagel display-6 fw-bold text-dark mb-1">Utazásaim</h1>
                     <p class="text-muted small m-0">Lefoglalt és meghirdetett utazásaid, egy helyen.</p>
                 </div>
 
+                <!-- [SZEKCIÓ: BEÉRKEZETT KÉRÉSEK] Ha más utasok jelentkeztek a felhasználó meghirdetett útjaira -->
                 {% if pending_bookings %}
                 <div id="pending-requests" class="card card-custom p-4 mb-4" style="border-left: 4px solid #F59E0B; background-color: #FFFDF7;">
                     <div class="d-flex align-items-center gap-2 mb-3">
@@ -347,6 +381,7 @@
                                 </div>
                             </div>
 
+                            <!-- Elfogadás és Elutasítás űrlapok -->
                             <div class="d-flex align-items-center gap-2 flex-shrink-0">
                                 <form action="/booking/{{ req.booking_id }}/accept" method="POST" class="m-0">
                                     {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
@@ -369,7 +404,7 @@
                 </div>
                 {% endif %}
 
-                <!-- 1. sor: Tabok -->
+                <!-- [FÜLEK ÉS RENDEZÉS] 1. sor: Kategória fülek -->
                 <div class="mb-2">
                     <div class="profile-tabs">
                         <button type="button" class="profile-tab-btn active" id="tab-upcoming-btn" onclick="switchTripsTab('upcoming')">
@@ -387,7 +422,7 @@
                     </div>
                 </div>
 
-                <!-- 2. sor: Rendezés fixen a tabok alatt -->
+                <!-- 2. sor: Rendezési szempont és irány kiválasztása -->
                 <div class="d-flex align-items-center flex-wrap gap-2 mb-4">
                     <select id="sort-by-select" class="form-select sort-select-pill" onchange="handleSortByChange()" aria-label="Rendezés szempontja">
                         <option value="time" selected>Indulási időpont</option>
@@ -402,7 +437,7 @@
                     </select>
                 </div>
 
-                <!-- KÖZELGŐ UTAK -->
+                <!-- [LISTA: KÖZELGŐ UTAK] Utas által lefoglalt jövőbeli utazások -->
                 <div id="upcoming-trips-list" class="d-flex flex-column gap-3">
                     {% if upcoming_bookings %}
                         {% for item in upcoming_bookings %}
@@ -462,6 +497,7 @@
                     {% endif %}
                 </div>
 
+                <!-- Közelgő foglalások módosítására és lemondására szolgáló modális ablakok -->
                 {% if upcoming_bookings %}
                     {% for item in upcoming_bookings %}
                     <div class="modal fade" id="manageModal{{ item.booking_id }}" tabindex="-1" aria-hidden="true">
@@ -535,7 +571,7 @@
                     {% endfor %}
                 {% endif %}
 
-                <!-- KORÁBBI UTAK -->
+                <!-- [LISTA: KORÁBBI UTAK] Utas teljesített utazásai + Értékelés gomb -->
                 <div id="past-trips-list" class="d-flex flex-column gap-3 d-none">
                     {% if past_bookings %}
                         {% for item in past_bookings %}
@@ -586,7 +622,7 @@
                     {% endif %}
                 </div>
 
-                <!-- MEGHIRDETETT UTAK (csak az aktív hirdetések) -->
+                <!-- [LISTA: MEGHIRDETETT UTAK] Sofőr aktív hirdetései -->
                 <div id="hosted-trips-list" class="d-flex flex-column gap-3 d-none">
                     {% if my_trips %}
                         {% for trip in my_trips %}
@@ -663,7 +699,7 @@
                     {% endif %}
                 </div>
 
-                <!-- TELJESÍTETT UTAK (befejezett saját hirdetések) -->
+                <!-- [LISTA: TELJESÍTETT UTAK] Sofőr lezárt saját hirdetései -->
                 <div id="completed-trips-list" class="d-flex flex-column gap-3 d-none">
                     {% if completed_my_trips %}
                         {% for trip in completed_my_trips %}
@@ -719,7 +755,7 @@
         </div>
     </div>
 
-    <!-- HIRDETÉS TÖRLÉSE MEGERŐSÍTŐ ABLAK -->
+    <!-- HIRDETÉS TÖRLÉSE MEGERŐSÍTŐ MODAL -->
     <div class="modal fade" id="deleteHostedTripModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content border-0 rounded-4 p-2">
@@ -746,6 +782,7 @@
         </div>
     </div>
 
+    <!-- [MODAL: ÉRTÉKELÉSEK LISTÁJA] Kapott értékelések megjelenítése -->
     <div class="modal fade" id="reviewsListModal" tabindex="-1" aria-labelledby="reviewsListModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <div class="modal-content border-0 rounded-4 p-2">
@@ -815,6 +852,7 @@
         </div>
     </div>
 
+    <!-- [MODAL: PROFIL SZERKESZTÉSE] Felhasználói és autó adatok módosítása (/profile/edit) -->
     <div class="modal fade" id="editProfileModal" tabindex="-1" aria-labelledby="editProfileModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content border-0 rounded-4 p-2">
@@ -884,6 +922,7 @@
         </div>
     </div>
 
+    <!-- [MODAL: PROFIL TÖRLÉSE] Fiók végleges törlését megerősítő ablak (/profile/delete) -->
     <div class="modal fade" id="deleteProfileModal" tabindex="-1" aria-labelledby="deleteProfileModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content border-0 rounded-4 p-2">
@@ -913,11 +952,14 @@
 
 {% block extra_js %}
     <script>
+        // [JS: FÜL ÉS RENDEZÉS LOGIKA]
+        // Beállítja a hirdetés törlő modal űrlapjának URL-jét és megnyitja az ablakot
         function openDeleteHostedTripModal(actionUrl) {
             document.getElementById('deleteHostedTripForm').action = actionUrl;
             new bootstrap.Modal(document.getElementById('deleteHostedTripModal')).show();
         }
 
+        // Foglalás módosítása modalban élőben újraszámolja a fizetendő végösszeget
         function updateBookingModalPrice(selectEl, pricePerSeat, targetId) {
             const count = parseInt(selectEl.value || '1', 10);
             const targetEl = document.getElementById(targetId);
@@ -928,6 +970,7 @@
             }
         }
 
+        // Rendezési irány szövegének frissítése (időpontnál "Leghamarabbi/Legkésőbbi", másnál "Növekvő/Csökkenő")
         function updateSortDirectionLabels() {
             const sortBy = document.getElementById('sort-by-select').value;
             const optAsc = document.getElementById('sort-opt-asc');
@@ -947,6 +990,7 @@
             applyTripsSorting();
         }
 
+        // Váltás a 4 utazási fül (upcoming, past, hosted, completed) között
         function switchTripsTab(tab) {
             const tabs = ['upcoming', 'past', 'hosted', 'completed'];
             tabs.forEach(t => {
@@ -964,6 +1008,7 @@
             applyTripsSorting();
         }
 
+        // Kártyák rendezése a kiválasztott data-* attribútum (time, distance, price, booked) alapján
         function applyTripsSorting() {
             const sortBy = document.getElementById('sort-by-select').value;
             const sortDir = document.getElementById('sort-dir-select').value;
@@ -986,6 +1031,7 @@
             });
         }
 
+        // Oldal betöltésekor ellenőrzi az URL ?tab=... paraméterét és aktiválja a megfelelő fület
         document.addEventListener('DOMContentLoaded', function() {
             updateSortDirectionLabels();
             const params = new URLSearchParams(window.location.search);
